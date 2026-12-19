@@ -281,7 +281,7 @@ function freeTasbeeh(){freeCount++; freeTotal++; localStorage.setItem('free_coun
 function resetFree(){freeCount=0; localStorage.setItem('free_count',0); renderFree();}
 function resetFreeTotal(){freeCount=0; freeTotal=0; localStorage.setItem('free_count',0); localStorage.setItem('free_total',0); renderFree();}
 renderFree();
-let werdList=["📖 ورد القرآن - صفحة","📿 ورد الاستغفار - 100","🤲 ورد الصلاة على النبي - 100","💛 ورد الدعاء لأهلك","💰 ورد الصدقة - ولو جنيه"];
+let werdList=[" ورد القرآن - صفحة","📿 ورد الاستغفار - 100","🤲 ورد الصلاة على النبي - 100","];
 let werdSaved=JSON.parse(localStorage.getItem('werd')||'[]');
 let werdBox=document.getElementById('werd');
 werdList.forEach((t,i)=>{let d=document.createElement('div');d.className='task';d.innerHTML=`<input type="checkbox" ${werdSaved.includes(i)?'checked':''}><label>${t}</label>`;d.onclick=()=>{let cb=d.querySelector('input');cb.checked=!cb.checked;saveWerd();};werdBox.appendChild(d);});
