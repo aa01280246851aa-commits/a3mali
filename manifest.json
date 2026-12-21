@@ -1,5 +1,4 @@
-{
-  "name": "أعمالي",
+name": "أعمالي",
   "short_name": "أعمالي",
   "start_url": "./index.html",
   "display": "standalone",
