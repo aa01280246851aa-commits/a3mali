@@ -1,4 +1,4 @@
-const CACHE='a3mali-v2';
+const CACHE='a3mali-v3';
 self.addEventListener('install',e=>{
   self.skipWaiting();
 });
