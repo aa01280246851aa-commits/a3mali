@@ -22,14 +22,23 @@ jobs:
       - name: Prepare www
         run: |
           mkdir -p www
-          cp index.html www/
-          cp header.jpg www/ || echo "header.jpg مش موجود"
-          cp icon.png www/ || echo "icon.png مش موجود"
+          cp index.html header.jpg icon.png quran-data.js manifest.json sw.js www/
           ls -la www
       - name: Init Capacitor
         run: |
           npx cap init "أعمالي" com.ahmed.amaly --web-dir=www
           npx cap add android
+      - name: Set app icon
+        run: |
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for d in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $d
+            mkdir -p android/app/src/main/res/mipmap-$1
+            convert icon.png -resize ${2}x${2} android/app/src/main/res/mipmap-$1/ic_launcher.png
+            convert icon.png -resize ${2}x${2} android/app/src/main/res/mipmap-$1/ic_launcher_round.png
+            convert icon.png -resize ${2}x${2} android/app/src/main/res/mipmap-$1/ic_launcher_foreground.png
+          done
+          ls android/app/src/main/res/mipmap-xxxhdpi
       - name: Add salawat sound and permissions
         run: |
           mkdir -p android/app/src/main/res/raw
