@@ -170,5 +170,22 @@ async function scheduleNative(){
 const oldNotifySave=notifySave;
 notifySave=function(){oldNotifySave();scheduleNative();};
 setTimeout(scheduleNative,2000);
+async function downloadSurah(){let v=$('sheikh').value,s=currentSurah();
+if(v!='FULL_HADR'&&v!='FULL_ISLAM'){msg('للتحميل اختار ياسر سلامة سورة كاملة أو إسلام صبحي');return}
+msg('بيحمّل السورة... استنى شوية');
+try{let url;
+if(v=='FULL_ISLAM'){let r=await(await fetch('https://www.mp3quran.net/api/v3/reciters?language=ar')).json();
+let rec=r.reciters.find(x=>x.name.includes('إسلام صبحي'));url=rec.moshaf[0].server+pad3(s)+'.mp3'}
+else{let id=localStorage.getItem('hadr_id');
+if(!id){let q=await(await fetch('https://archive.org/advancedsearch.php?q=title%3A%28Yasser+Salama+hader%29&fl%5B%5D=identifier&rows=1&output=json')).json();
+id=q.response.docs[0].identifier;localStorage.setItem('hadr_id',id)}
+let meta=await(await fetch('https://archive.org/metadata/'+id)).json();
+let f=meta.files.find(x=>x.name.startsWith(pad3(s))&&x.name.endsWith('.mp3'));
+url='https://archive.org/download/'+id+'/'+encodeURIComponent(f.name)}
+let blob=await(await fetch(url)).blob();
+let a=document.createElement('a');a.href=URL.createObjectURL(blob);
+a.download='سورة '+surahNames[s-1]+'.mp3';a.click();
+msg('اتحمّلت، هتلاقيها في التحميلات')}
+catch(e){msg('التحميل محتاج نت، جرّب تاني')}}
 </script>
 </body></html>
