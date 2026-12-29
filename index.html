@@ -143,3 +143,32 @@ function checkNotify(){const now=hhmm(new Date());
 }
 setInterval(checkNotify,10000);checkNotify();
 </script>
+<script>
+async function scheduleNative(){
+  const LN=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications;
+  if(!LN)return;
+  try{
+    await LN.requestPermissions();
+    try{const ex=await LN.checkExactNotificationSetting();if(ex.exact_alarm!=='granted')await LN.changeExactNotificationSetting();}catch(e){}
+    await LN.createChannel({id:'salawat',name:'الصلاة على النبي',importance:5,visibility:1,sound:'salawat.mp3',vibration:true});
+    await LN.createChannel({id:'alerts',name:'تنبيهات أعمالي',importance:5,visibility:1,vibration:true});
+    const pending=await LN.getPending();
+    if(pending.notifications.length)await LN.cancel({notifications:pending.notifications});
+    const list=[];let id=1;
+    const add=(title,body,date,channel)=>{if(date>new Date())list.push({id:id++,title,body,channelId:channel||'alerts',sound:channel=='salawat'?'salawat.mp3':undefined,schedule:{at:date,allowWhileIdle:true}});};
+    const atTime=(days,hhmm,plus)=>{const p=hhmm.split(':'),d=new Date();d.setDate(d.getDate()+days);d.setHours(+p[0],+p[1]+(plus||0),0,0);return d;};
+    if($('nSalawat').checked){const m=+$('nSalawatEvery').value;for(let i=1;i<=80;i++)add('أعمالي','اللهم صل وسلم على نبينا محمد',new Date(Date.now()+i*m*60000),'salawat');}
+    for(let d=0;d<7;d++){
+      if($('nWerd').checked)add('الورد','معاد الورد بتاعك',atTime(d,$('nWerdTime').value));
+      if($('nAzkar').checked){add('أذكار الصباح','يلا اقرا أذكار الصباح',atTime(d,PT[0],30));add('أذكار المساء','يلا اقرا أذكار المساء',atTime(d,PT[3],30));add('أذكار النوم','يلا اقرا أذكار النوم',atTime(d,$('nSleepTime').value));}
+      if($('nFajr').checked)add('صلاة الفجر','قوم صلي الفجر يا بطل',atTime(d,PT[0]));
+      if($('nAsk').checked&&d<3)[0,2,3,4,5].forEach(i=>add('أعمالي','هل صليت '+PN[i]+'؟',atTime(d,PT[i],15)));
+    }
+    if(list.length)await LN.schedule({notifications:list});
+  }catch(e){console.log(e);}
+}
+const oldNotifySave=notifySave;
+notifySave=function(){oldNotifySave();scheduleNative();};
+setTimeout(scheduleNative,2000);
+</script>
+</body></html>
