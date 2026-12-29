@@ -1,8 +1,8 @@
-name: Build Android App
+name: Build Android APK
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [ main ]
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,25 +15,25 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Prepare web files
-        run: |
-          mkdir -p www
-          cp -r *.html *.js *.css *.json *.png *.jpg *.jpeg *.webp *.mp3 *.wav *.ogg www/ 2>/dev/null || true
-          ls -la www
       - name: Install Capacitor
         run: |
           npm init -y
-          npm install @capacitor/core@7 @capacitor/android@7 @capacitor/local-notifications@7
+          npm install @capacitor/core@7
           npm install -D @capacitor/cli@7
       - name: Create Android project
         run: |
-          npx cap init اعمالي  com.a3mali.app --web-dir=www
+          mkdir -p www
+          cp index.html www/
+          cp icon.png www/ 2>/dev/null || true
+          npx cap init "اعمالي" com.a3mali.app --web-dir=www
           npx cap add android
+          mkdir -p resources
+          cp icon.png resources/icon.png
+          npx @capacitor/assets generate --android
           npx cap sync android
       - name: Add permissions
         run: |
-          sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" /><application|' android/app/src/main/AndroidManifest.xml
-          cat android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/><application|' android/app/src/main/AndroidManifest.xml
       - name: Build APK
         run: |
           cd android
