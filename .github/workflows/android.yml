@@ -22,7 +22,8 @@ jobs:
       - name: Prepare www
         run: |
           mkdir -p www
-          cp index.html header.jpg icon.png quran-data.js manifest.json sw.js www/
+          cp index.html header.jpg icon.png quran-data.js www/
+          cp manifest.json www/ || true
           ls -la www
       - name: Init Capacitor
         run: |
