@@ -33,6 +33,9 @@ jobs:
           cp icon.png www/ 2>/dev/null || true
           npx cap init "اعمالي" com.a3mali.app --web-dir=www
           npx cap add android
+          mkdir -p resources
+          cp icon.png resources/icon.png
+          npx capacitor-assets generate --android
           npx cap sync android
 
       - name: Build APK
