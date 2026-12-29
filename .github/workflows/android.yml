@@ -18,8 +18,8 @@ jobs:
       - name: Install Capacitor
         run: |
           npm init -y
-          npm install @capacitor/core@7
-          npm install -D @capacitor/cli@7
+          npm install @capacitor/core@7 @capacitor/android@7
+          npm install -D @capacitor/cli@7 @capacitor/assets
       - name: Create Android project
         run: |
           mkdir -p www
@@ -29,7 +29,7 @@ jobs:
           npx cap add android
           mkdir -p resources
           cp icon.png resources/icon.png
-          npx @capacitor/assets generate --android
+          npx @capacitor/assets generate --android || true
           npx cap sync android
       - name: Add permissions
         run: |
