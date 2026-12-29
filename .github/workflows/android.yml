@@ -27,7 +27,7 @@ jobs:
           npm install -D @capacitor/cli@7
       - name: Create Android project
         run: |
-          npx cap init A3mali com.a3mali.app --web-dir=www
+          npx cap init اعمالي  com.a3mali.app --web-dir=www
           npx cap add android
           npx cap sync android
       - name: Add permissions
