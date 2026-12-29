@@ -122,4 +122,24 @@ const PATTERNS={alarm:[[1568,.25,0],[1568,.25,.35],[1568,.25,.7],[1568,.25,1.05]
 function notifySound(type){if(navigator.vibrate)navigator.vibrate([300,100,300,100,500]);(PATTERNS[type]||PATTERNS.alarm).forEach(n=>loudBeep(n[0],n[1],n[2]))}
 function stopAlarm(){clearInterval(alarmInt);alarmInt=null;if(navigator.vibrate)navigator.vibrate(0);$('alarmBox').style.display='none'}
 function startFajrAlarm(){$('alarmBox').style.display='flex';const ring=()=>notifySound($('nFajrSound').value);ring();clearInterval(alarmInt);alarmInt=setInterval(ring,4000)}
-let sala
+let salawatAudio=new Audio(),salawatStop=null;
+async function saySalawat(){clearTimeout(salawatStop);salawatAudio.pause();let url=$('nSalawatVoice').value,key='sal_'+url;try{let saved=localStorage.getItem(key);if(!saved){let blob=await(await fetch(url)).blob();saved=await new Promise(r=>{let fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob)});try{localStorage.setItem(key,saved)}catch(e){}}salawatAudio.src=saved}catch(e){salawatAudio.src=url}salawatAudio.currentTime=0;salawatAudio.play().catch(()=>alert('شغّل النت أول مرة بس عشان الصوت يتخزن'));salawatStop=setTimeout(()=>{salawatAudio.pause();salawatAudio.currentTime=0},url.includes('hisnmuslim')?4500:8000)}
+let salTimer=null;function startSalawat(){clearInterval(salTimer);if($('nSalawat').checked)salTimer=setInterval(saySalawat,+$('nSalawatEvery').value*60000)}
+$('nSalawat').onchange=startSalawat;$('nSalawatEvery').onchange=startSalawat;startSalawat();
+function doNotify(t,b,s){notifySound(s||$('nSound').value);if('Notification' in window&&Notification.permission=='granted')new Notification(t,{body:b,icon:'icon.png'})}
+let curPrayer=-1;function nAnswer(yes){$('nModal').style.display='none';if(yes&&curPrayer==0&&!trackerDone.includes(0)){trackerDone.push(0);saveTracker();renderTracker()}}
+const hhmm=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+function addMins(t,m){let p=t.split(':');let d=new Date();d.setHours(+p[0],+p[1]+m,0,0);return hhmm(d)}
+function once(k,fn){const key='notif_'+new Date().toDateString()+'_'+k;if(localStorage.getItem(key))return;localStorage.setItem(key,'1');fn()}
+function checkNotify(){const now=hhmm(new Date());
+ if($('nFajr').checked&&now==PT[0])once('fajr',startFajrAlarm);
+ if($('nAsk').checked)[0,2,3,4,5].forEach(i=>{if(now==addMins(PT[i],15))once('ask'+i,()=>{curPrayer=i;$('nModalText').innerText='هل صليت '+PN[i]+'؟';$('nModal').style.display='flex';notifySound($('nSound').value)})});
+ if($('nAzkar').checked){
+  if(now==addMins(PT[0],30))once('sabah',()=>doNotify('أذكار الصباح','يلا اقرا أذكار الصباح'));
+  if(now==addMins(PT[3],30))once('masaa',()=>doNotify('أذكار المساء','يلا اقرا أذكار المساء'));
+  if(now==$('nSleepTime').value)once('noum',()=>doNotify('أذكار النوم','يلا اقرا أذكار النوم'));
+ }
+ if($('nWerd').checked&&now==$('nWerdTime').value)once('werd',()=>doNotify('الورد','معاد الورد بتاعك'));
+}
+setInterval(checkNotify,10000);checkNotify();
+</script>
