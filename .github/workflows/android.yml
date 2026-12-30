@@ -53,6 +53,7 @@ jobs:
           PY
       - name: Add salawat sound and permissions
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           mkdir -p android/app/src/main/res/raw
           curl -L -o /tmp/s.mp3 "https://www.hisnmuslim.com/audio/ar/98.mp3"
           ffmpeg -y -i /tmp/s.mp3 -t 3.2 -c copy android/app/src/main/res/raw/salawat.mp3
