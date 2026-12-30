@@ -32,13 +32,29 @@ jobs:
       - name: Set app icon
         run: |
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          mkdir -p android/app/src/main/res/drawable-xxxhdpi
+          cp icon.png android/app/src/main/res/drawable-xxxhdpi/app_icon.png
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             mkdir -p android/app/src/main/res/mipmap-$d
             cp icon.png android/app/src/main/res/mipmap-$d/ic_launcher.png
             cp icon.png android/app/src/main/res/mipmap-$d/ic_launcher_round.png
-            cp icon.png android/app/src/main/res/mipmap-$d/ic_launcher_foreground.png
           done
-          ls android/app/src/main/res/mipmap-xxxhdpi
+          python3 - <<'PY'
+          import pathlib, re
+          p=pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s=p.read_text()
+          s=re.sub(r'android:icon="[^"]*"', 'android:icon="@drawable/app_icon"', s)
+          s=re.sub(r'android:roundIcon="[^"]*"', 'android:roundIcon="@drawable/app_icon"', s)
+          p.write_text(s)
+          print(s)
+          g=pathlib.Path('android/app/build.gradle')
+          t=g.read_text()
+          t=re.sub(r'versionName "[^"]*"', 'versionName "2.0"', t)
+          t=re.sub(r'versionCode \d+', 'versionCode 2', t)
+          g.write_text(t)
+          print(t)
+          PY
+          grep app_icon android/app/src/main/AndroidManifest.xml
       - name: Add salawat sound and permissions
         run: |
           mkdir -p android/app/src/main/res/raw
@@ -68,5 +84,5 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: amaly-apk
+          name: amaly-apk-v2
           path: android/app/build/outputs/apk/debug/app-debug.apk
