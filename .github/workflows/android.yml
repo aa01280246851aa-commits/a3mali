@@ -24,7 +24,6 @@ jobs:
           mkdir -p www
           cp index.html header.jpg icon.png quran-data.js www/
           cp manifest.json www/ || true
-          ls -la www
       - name: Init Capacitor
         run: |
           npx cap init "أعمالي" com.ahmed.amaly --web-dir=www
@@ -46,20 +45,17 @@ jobs:
           s=re.sub(r'android:icon="[^"]*"', 'android:icon="@drawable/app_icon"', s)
           s=re.sub(r'android:roundIcon="[^"]*"', 'android:roundIcon="@drawable/app_icon"', s)
           p.write_text(s)
-          print(s)
           g=pathlib.Path('android/app/build.gradle')
           t=g.read_text()
           t=re.sub(r'versionName "[^"]*"', 'versionName "2.0"', t)
           t=re.sub(r'versionCode \d+', 'versionCode 2', t)
           g.write_text(t)
-          print(t)
           PY
-          grep app_icon android/app/src/main/AndroidManifest.xml
       - name: Add salawat sound and permissions
         run: |
           mkdir -p android/app/src/main/res/raw
-          curl -L -o android/app/src/main/res/raw/salawat.mp3 "https://www.hisnmuslim.com/audio/ar/98.mp3"
-          ls -la android/app/src/main/res/raw
+          curl -L -o /tmp/s.mp3 "https://www.hisnmuslim.com/audio/ar/98.mp3"
+          ffmpeg -y -i /tmp/s.mp3 -t 3.2 -c copy android/app/src/main/res/raw/salawat.mp3
           python3 - <<'PY'
           import pathlib
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml')
@@ -73,7 +69,6 @@ jobs:
           if 'POST_NOTIFICATIONS' not in s:
               s=s.replace('<application', perms+'<application',1)
           p.write_text(s)
-          print(s)
           PY
       - name: Sync
         run: npx cap sync android
