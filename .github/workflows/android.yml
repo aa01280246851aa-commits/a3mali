@@ -24,6 +24,15 @@ jobs:
           mkdir -p www
           cp index.html header.jpg icon.png quran-data.js www/
           cp manifest.json www/ || true
+          python3 - <<'PY'
+          import pathlib, re
+          p=pathlib.Path('www/index.html')
+          s=p.read_text(encoding='utf-8')
+          s=re.sub(r"if\(v!='FULL_HADR'&&v!='FULL_ISLAM'\)\{msg\('[^']*'\);return\}", "if(v!='FULL_HADR')v='FULL_ISLAM';", s)
+          s=s.replace("msg('بيحمّل السورة... استنى شوية')", "msg('جاري التحميل...')")
+          p.write_text(s, encoding='utf-8')
+          print('patched', 'FULL_ISLAM' in s)
+          PY
       - name: Init Capacitor
         run: |
           npx cap init "أعمالي" com.ahmed.amaly --web-dir=www
