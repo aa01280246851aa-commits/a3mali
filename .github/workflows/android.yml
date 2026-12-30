@@ -29,9 +29,30 @@ jobs:
           p=pathlib.Path('www/index.html')
           s=p.read_text(encoding='utf-8')
           s=re.sub(r"if\(v!='FULL_HADR'&&v!='FULL_ISLAM'\)\{msg\('[^']*'\);return\}", "if(v!='FULL_HADR')v='FULL_ISLAM';", s)
-          s=s.replace("msg('بيحمّل السورة... ')", "msg('جاري التحميل...')")
-          p.write_text(s, encoding='utf-8')
-          print('patched', 'FULL_ISLAM' in s)
+          s=re.sub(r"msg\('[^']*استنى شوية[^']*'\)", "msg('جاري التحميل...')", s)
+          inject='''<script>
+          async function schedSalawat(){
+            const LN=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications;
+            if(!LN)return;
+            await LN.requestPermissions();
+            let ids=[];for(let i=0;i<100;i++)ids.push({id:2000+i});
+            try{await LN.cancel({notifications:ids})}catch(e){}
+            let en=document.getElementById('nSalawat');
+            if(en&&!en.checked)return;
+            let sel=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.value=='5')&&[...x.options].some(o=>o.value=='15'));
+            let mins=sel?+sel.value:5;
+            if(!mins||mins<1)mins=5;
+            let list=[];
+            for(let i=1;i<=100;i++)list.push({id:2000+i,title:'أعمالي',body:'اللهم صل وسلم على نبينا محمد',sound:'salawat.mp3',schedule:{at:new Date(Date.now()+i*mins*60000),allowWhileIdle:true}});
+            await LN.schedule({notifications:list});
+          }
+          window.addEventListener('load',()=>setTimeout(schedSalawat,2000));
+          document.addEventListener('change',()=>setTimeout(schedSalawat,600));
+          </script></body>'''
+          if 'schedSalawat' not in s:
+              s=s.replace('</body>',inject,1)
+          p.write_text(s,encoding='utf-8')
+          print('patched', 'schedSalawat' in s, 'استنى' in s)
           PY
       - name: Init Capacitor
         run: |
@@ -56,8 +77,8 @@ jobs:
           p.write_text(s)
           g=pathlib.Path('android/app/build.gradle')
           t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"', 'versionName "2.0"', t)
-          t=re.sub(r'versionCode \d+', 'versionCode 2', t)
+          t=re.sub(r'versionName "[^"]*"', 'versionName "3.0"', t)
+          t=re.sub(r'versionCode \d+', 'versionCode 3', t)
           g.write_text(t)
           PY
       - name: Add salawat sound and permissions
@@ -65,7 +86,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           mkdir -p android/app/src/main/res/raw
           curl -L -o /tmp/s.mp3 "https://www.hisnmuslim.com/audio/ar/98.mp3"
-          ffmpeg -y -i /tmp/s.mp3 -t 6 -c copy android/app/src/main/res/raw/salawat.mp3
+          ffmpeg -y -i /tmp/s.mp3 -t 6 android/app/src/main/res/raw/salawat.mp3
           python3 - <<'PY'
           import pathlib
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml')
@@ -77,7 +98,7 @@ jobs:
           <uses-permission android:name="android.permission.VIBRATE"/>
           '''
           if 'POST_NOTIFICATIONS' not in s:
-              s=s.replace('<application', perms+'<application',1)
+              s=s.replace('<application',perms+'<application',1)
           p.write_text(s)
           PY
       - name: Sync
@@ -89,5 +110,5 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: amaly-apk-v2
+          name: amaly-apk-v3
           path: android/app/build/outputs/apk/debug/app-debug.apk
