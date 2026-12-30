@@ -157,7 +157,7 @@ async function scheduleNative(){
     const list=[];let id=1;
     const add=(title,body,date,channel)=>{if(date>new Date())list.push({id:id++,title,body,channelId:channel||'alerts',sound:channel=='salawat'?'salawat.mp3':undefined,schedule:{at:date,allowWhileIdle:true}});};
     const atTime=(days,hhmm,plus)=>{const p=hhmm.split(':'),d=new Date();d.setDate(d.getDate()+days);d.setHours(+p[0],+p[1]+(plus||0),0,0);return d;};
-    if($('nSalawat').checked){const m=+$('nSalawatEvery').value;for(let i=1;i<=80;i++)add('أعمالي','اللهم صل وسلم على نبينا محمد',new Date(Date.now()+i*m*60000),'salawat');}
+    if($('nSalawat').checked){const m=+$('nSalawatEvery').value;for(let i=1;i<=400;i++)add('أعمالي','اللهم صل وسلم على نبينا محمد',new Date(Date.now()+i*m*60000),'salawat');}
     for(let d=0;d<7;d++){
       if($('nWerd').checked)add('الورد','معاد الورد بتاعك',atTime(d,$('nWerdTime').value));
       if($('nAzkar').checked){add('أذكار الصباح','يلا اقرا أذكار الصباح',atTime(d,PT[0],30));add('أذكار المساء','يلا اقرا أذكار المساء',atTime(d,PT[3],30));add('أذكار النوم','يلا اقرا أذكار النوم',atTime(d,$('nSleepTime').value));}
