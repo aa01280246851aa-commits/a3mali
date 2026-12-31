@@ -35,18 +35,22 @@ jobs:
             if(!window.Capacitor||!Capacitor.registerPlugin)return;
             const LN=Capacitor.registerPlugin('LocalNotifications');
             await LN.requestPermissions();
-            try{await LN.createChannel({id:'salawat2',name:'الصلاة على النبي',importance:5,visibility:1,sound:'salawat.mp3',vibration:true})}catch(e){}
+            try{
+              let ex=await LN.checkExactNotificationSetting();
+              if(ex.exact_alarm!=='granted')await LN.changeExactNotificationSetting();
+            }catch(e){}
+            try{await LN.createChannel({id:'salawat3',name:'الصلاة على النبي',importance:5,visibility:1,sound:'salawat.mp3',vibration:true})}catch(e){}
             let ids=[];for(let i=0;i<100;i++)ids.push({id:2000+i});
             try{await LN.cancel({notifications:ids})}catch(e){}
             let sel=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.value=='5')&&[...x.options].some(o=>o.value=='15'));
             let mins=sel?+sel.value:5;
             if(![1,5,10,15,30,60].includes(mins))mins=5;
-            let list=[{id:2000,title:'أعمالي',body:'اللهم صل وسلم على نبينا محمد',channelId:'salawat2',sound:'salawat.mp3',schedule:{at:new Date(Date.now()+60000),allowWhileIdle:true}}];
-            for(let i=1;i<100;i++)list.push({id:2000+i,title:'أعمالي',body:'اللهم صل وسلم على نبينا محمد',channelId:'salawat2',sound:'salawat.mp3',schedule:{at:new Date(Date.now()+60000+i*mins*60000),allowWhileIdle:true}});
+            let list=[];
+            for(let i=1;i<=100;i++)list.push({id:2000+i,title:'أعمالي',body:'اللهم صل وسلم على نبينا محمد',channelId:'salawat3',sound:'salawat.mp3',schedule:{at:new Date(Date.now()+i*mins*60000),allowWhileIdle:true}});
             await LN.schedule({notifications:list});
           }
           window.addEventListener('load',()=>setTimeout(schedSalawat,2000));
-          document.addEventListener('change',()=>setTimeout(schedSalawat,600));
+          document.addEventListener('change',e=>{if(e.target.tagName=='SELECT')setTimeout(schedSalawat,600)});
           </script></body>'''
           if 'schedSalawat' not in s:
               s=s.replace('</body>',inject,1)
@@ -76,8 +80,8 @@ jobs:
           p.write_text(s)
           g=pathlib.Path('android/app/build.gradle')
           t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"', 'versionName "4.0"', t)
-          t=re.sub(r'versionCode \d+', 'versionCode 4', t)
+          t=re.sub(r'versionName "[^"]*"', 'versionName "5.0"', t)
+          t=re.sub(r'versionCode \d+', 'versionCode 5', t)
           g.write_text(t)
           PY
       - name: Add salawat sound and permissions
@@ -85,7 +89,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           mkdir -p android/app/src/main/res/raw
           curl -L -o /tmp/s.mp3 "https://www.hisnmuslim.com/audio/ar/98.mp3"
-          ffmpeg -y -i /tmp/s.mp3 -t 6 android/app/src/main/res/raw/salawat.mp3
+          ffmpeg -y -i /tmp/s.mp3 -t 4.6 -af "afade=t=out:st=4.3:d=0.3" android/app/src/main/res/raw/salawat.mp3
           python3 - <<'PY'
           import pathlib
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml')
@@ -109,5 +113,5 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: amaly-apk-v4
+          name: amaly-apk-v5
           path: android/app/build/outputs/apk/debug/app-debug.apk
