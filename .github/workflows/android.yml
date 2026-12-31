@@ -54,18 +54,18 @@ jobs:
           document.addEventListener('change',e=>{if(e.target.type=='time')setTimeout(schedWird,600)});
           const AYAH=[7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
           let yAudio=null,yStop=false;
-          function dedupeYasser(){
+          let dedupeTries=0;
+          let dedupeTimer=setInterval(()=>{
+            dedupeTries++;
+            let done=false;
             document.querySelectorAll('select').forEach(sel=>{
-              let seen=false;
-              [...sel.options].forEach(o=>{
-                if(o.text.includes('ياسر سلامة')){
-                  if(seen)o.remove();
-                  else{seen=true;o.text='ياسر سلامة - مصحف الحدر';}
-                }
-              });
+              let ys=[...sel.options].filter(o=>o.text.includes('ياسر سلامة'));
+              if(ys.length>1)ys.slice(1).forEach(o=>o.remove());
+              if(ys.length>=1&&ys[0].text!=='ياسر سلامة - مصحف الحدر')ys[0].text='ياسر سلامة - مصحف الحدر';
+              if(ys.length>=1)done=true;
             });
-          }
-          setInterval(dedupeYasser,1500);
+            if((done&&dedupeTries>3)||dedupeTries>20)clearInterval(dedupeTimer);
+          },1000);
           function highlight(n){
             document.querySelectorAll('.yhl').forEach(e=>{e.classList.remove('yhl');e.style.background='';});
             const ar=String(n).replace(/\\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
@@ -132,8 +132,8 @@ jobs:
           p.write_text(s)
           g=pathlib.Path('android/app/build.gradle')
           t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"', 'versionName "7.0"', t)
-          t=re.sub(r'versionCode \d+', 'versionCode 7', t)
+          t=re.sub(r'versionName "[^"]*"', 'versionName "8.0"', t)
+          t=re.sub(r'versionCode \d+', 'versionCode 8', t)
           g.write_text(t)
           PY
       - name: Add salawat sound, native alarm and permissions
@@ -152,31 +152,41 @@ jobs:
           import android.content.Intent;
           import android.media.AudioAttributes;
           import android.media.MediaPlayer;
-          import android.os.Build;
+          import android.os.PowerManager;
           public class SalawatReceiver extends BroadcastReceiver {
             public static void schedule(Context c, int mins){
               AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
               Intent i=new Intent(c,SalawatReceiver.class);
               PendingIntent pi=PendingIntent.getBroadcast(c,77,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
               long at=System.currentTimeMillis()+mins*60000L;
-              if(Build.VERSION.SDK_INT>=23)
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);
-              else am.set(AlarmManager.RTC_WAKEUP,at,pi);
+              Intent show=new Intent(c,MainActivity.class);
+              PendingIntent spi=PendingIntent.getActivity(c,78,show,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+              try{
+                am.setAlarmClock(new AlarmManager.AlarmClockInfo(at,spi),pi);
+              }catch(Exception e){
+                try{am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);}
+                catch(Exception e2){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);}
+              }
             }
             @Override public void onReceive(Context c, Intent intent){
               if(Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())){schedule(c,5);return;}
               schedule(c,5);
               final PendingResult pr=goAsync();
+              PowerManager pm=(PowerManager)c.getSystemService(Context.POWER_SERVICE);
+              final PowerManager.WakeLock wl=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"amaly:salawat");
+              wl.acquire(15000);
               new Thread(()->{
                 try{
                   MediaPlayer mp=MediaPlayer.create(c,R.raw.salawat);
                   if(mp!=null){
                     mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                    mp.setWakeMode(c,PowerManager.PARTIAL_WAKE_LOCK);
                     mp.start();
                     Thread.sleep(6000);
                     mp.release();
                   }
                 }catch(Exception e){}
+                try{if(wl.isHeld())wl.release();}catch(Exception e){}
                 pr.finish();
               }).start();
             }
@@ -249,5 +259,5 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: amaly-apk-v7
+          name: amaly-apk-v8
           path: android/app/build/outputs/apk/debug/app-debug.apk
