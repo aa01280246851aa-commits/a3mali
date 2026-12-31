@@ -30,7 +30,11 @@ jobs:
           s=p.read_text(encoding='utf-8')
           s=re.sub(r"if\(v!='FULL_HADR'&&v!='FULL_ISLAM'\)\{msg\('[^']*'\);return\}", "if(v!='FULL_HADR')v='FULL_ISLAM';", s)
           s=re.sub(r"msg\('[^']*استنى شوية[^']*'\)", "msg('جاري التحميل...')", s)
-          inject='''<script>
+          inject='''<style>
+          .yhl{background:rgba(212,175,55,.45)!important;border-radius:8px;padding:2px 4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+          .whl{background:rgba(46,160,90,.5)!important;border-radius:6px}
+          </style>
+          <script>
           async function schedWird(){
             if(!window.Capacitor||!Capacitor.registerPlugin)return;
             const LN=Capacitor.registerPlugin('LocalNotifications');
@@ -53,7 +57,7 @@ jobs:
           window.addEventListener('load',()=>setTimeout(schedWird,2000));
           document.addEventListener('change',e=>{if(e.target.type=='time')setTimeout(schedWird,600)});
           const AYAH=[7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
-          let yAudio=null,yStop=false;
+          let yAudio=null,yStop=false,wordAudio=null;
           let dedupeTries=0;
           let dedupeTimer=setInterval(()=>{
             dedupeTries++;
@@ -67,11 +71,11 @@ jobs:
             if((done&&dedupeTries>3)||dedupeTries>20)clearInterval(dedupeTimer);
           },1000);
           function highlight(n){
-            document.querySelectorAll('.yhl').forEach(e=>{e.classList.remove('yhl');e.style.background='';});
+            document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));
             const ar=String(n).replace(/\\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
-            let els=[...document.querySelectorAll('span,div,p')].filter(e=>e.children.length<3&&(e.textContent.includes('('+ar+')')||e.textContent.includes('﴿'+ar+'﴾')||e.textContent.trim().endsWith(ar)));
+            let els=[...document.querySelectorAll('span,div,p')].filter(e=>e.children.length<4&&(e.textContent.includes('('+ar+')')||e.textContent.includes('﴿'+ar+'﴾')||e.textContent.trim().endsWith(ar)));
             let el=els.sort((a,b)=>a.textContent.length-b.textContent.length)[0];
-            if(el){el.classList.add('yhl');el.style.background='rgba(212,175,55,.35)';el.style.borderRadius='8px';el.scrollIntoView({block:'center',behavior:'smooth'});}
+            if(el){el.classList.add('yhl');el.scrollIntoView({block:'center',behavior:'smooth'});}
           }
           function playYasser(){
             let sel=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('الفاتحة')));
@@ -93,15 +97,30 @@ jobs:
           }
           document.addEventListener('click',e=>{
             let b=e.target.closest('button');
-            if(!b)return;
-            let rec=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('ياسر سلامة')));
-            let isY=rec&&rec.options[rec.selectedIndex]&&rec.options[rec.selectedIndex].text.includes('ياسر سلامة');
-            if(isY&&(b.textContent.includes('تشغيل السورة')||b.textContent.includes('تشغيل الصفحة'))){
-              e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
-              document.querySelectorAll('audio').forEach(a=>a.pause());
-              if(yAudio)yAudio.pause();
-              playYasser();
+            if(b){
+              let rec=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('ياسر سلامة')));
+              let isY=rec&&rec.options[rec.selectedIndex]&&rec.options[rec.selectedIndex].text.includes('ياسر سلامة');
+              if(isY&&(b.textContent.includes('تشغيل السورة')||b.textContent.includes('تشغيل الصفحة'))){
+                e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+                document.querySelectorAll('audio').forEach(a=>a.pause());
+                if(yAudio)yAudio.pause();
+                playYasser();
+              }
+              return;
             }
+            if(e.target.closest('select,input,a'))return;
+            let el=e.target;
+            let txt=(el.textContent||'').trim();
+            if(!txt||txt.length>25||!/[\\u0600-\\u06FF]/.test(txt))return;
+            let words=txt.split(/\\s+/);
+            if(words.length>3)return;
+            document.querySelectorAll('.whl').forEach(x=>x.classList.remove('whl'));
+            el.classList.add('whl');
+            if(wordAudio)wordAudio.pause();
+            wordAudio=new Audio('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q='+encodeURIComponent(txt));
+            wordAudio.play().catch(()=>{
+              try{let u=new SpeechSynthesisUtterance(txt);u.lang='ar-SA';speechSynthesis.speak(u);}catch(err){}
+            });
           },true);
           </script></body>'''
           if 'schedWird' not in s:
@@ -132,8 +151,8 @@ jobs:
           p.write_text(s)
           g=pathlib.Path('android/app/build.gradle')
           t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"', 'versionName "8.0"', t)
-          t=re.sub(r'versionCode \d+', 'versionCode 8', t)
+          t=re.sub(r'versionName "[^"]*"', 'versionName "9.0"', t)
+          t=re.sub(r'versionCode \d+', 'versionCode 9', t)
           g.write_text(t)
           PY
       - name: Add salawat sound, native alarm and permissions
@@ -259,5 +278,5 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: amaly-apk-v8
+          name: amaly-apk-v9
           path: android/app/build/outputs/apk/debug/app-debug.apk
