@@ -209,8 +209,8 @@ jobs:
           p.write_text(s)
           g=pathlib.Path('android/app/build.gradle')
           t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"', 'versionName "12.0"', t)
-          t=re.sub(r'versionCode \d+', 'versionCode 12', t)
+          t=re.sub(r'versionName "[^"]*"', 'versionName "13.0"', t)
+          t=re.sub(r'versionCode \d+', 'versionCode 13', t)
           g.write_text(t)
           PY
       - name: Add salawat sound, native alarm and permissions
@@ -312,8 +312,10 @@ jobs:
           import android.os.Build;
           import android.os.Bundle;
           import android.os.PowerManager;
-          import android.provider.Settings;''')
+          import android.provider.Settings;
+          import android.view.WindowManager;''')
               code='''super.onCreate(savedInstanceState);
+              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
               SalawatReceiver.scheduleIfNone(this);
               try{
                 AlarmManager am=(AlarmManager)getSystemService(Context.ALARM_SERVICE);
@@ -346,5 +348,5 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: amaly-apk-v12
+          name: amaly-apk-v13
           path: android/app/build/outputs/apk/debug/app-debug.apk
