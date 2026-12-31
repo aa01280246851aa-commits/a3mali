@@ -57,7 +57,7 @@ jobs:
           window.addEventListener('load',()=>setTimeout(schedWird,2000));
           document.addEventListener('change',e=>{if(e.target.type=='time')setTimeout(schedWird,600)});
           const AYAH=[7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
-          let yAudio=null,yStop=false,wordAudio=null;
+          let yAudio=null,yPlaying=false,wordAudio=null,yBtn=null,yBtnTxt='';
           let dedupeTries=0;
           let dedupeTimer=setInterval(()=>{
             dedupeTries++;
@@ -77,22 +77,59 @@ jobs:
             let el=els.sort((a,b)=>a.textContent.length-b.textContent.length)[0];
             if(el){el.classList.add('yhl');el.scrollIntoView({block:'center',behavior:'smooth'});}
           }
-          function playYasser(){
+          function stopYasser(){
+            yPlaying=false;
+            if(yAudio){yAudio.pause();yAudio.removeAttribute('src');yAudio.load();}
+            document.querySelectorAll('audio').forEach(a=>a.pause());
+            if(yBtn)yBtn.textContent=yBtnTxt;
+            document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));
+          }
+          function pageRange(surah){
+            let nums=[];
+            document.querySelectorAll('span,div,p').forEach(e=>{
+              if(e.children.length>0)return;
+              let t=e.textContent.trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+              if(/^\\(?\\d{1,3}\\)?$/.test(t)||/^﴿\\d{1,3}﴾$/.test(t)){
+                let n=parseInt(t.replace(/\\D/g,''));
+                let r=e.getBoundingClientRect();
+                if(n>=1&&n<=AYAH[surah-1]&&r.top>window.innerHeight*0.35)nums.push(n);
+              }
+            });
+            if(!nums.length)return null;
+            return [Math.min(...nums),Math.max(...nums)];
+          }
+          function playYasser(btn,isPage){
+            stopYasser();
+            document.querySelectorAll('audio').forEach(a=>{a.pause();});
             let sel=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('الفاتحة')));
             let surah=sel?(parseInt(sel.value)||sel.selectedIndex+1):1;
             if(surah<1||surah>114)surah=1;
-            yStop=false;
-            let total=AYAH[surah-1],i=1;
+            let start=1,end=AYAH[surah-1];
+            if(isPage){
+              let r=pageRange(surah);
+              if(r){start=r[0];end=r[1];}
+            }
+            yPlaying=true;yBtn=btn;yBtnTxt=btn.textContent;
+            btn.textContent='⏹ إيقاف';
+            let i=start;
             const url=n=>'https://everyayah.com/data/Yaser_Salamah_128kbps/'+String(surah).padStart(3,'0')+String(n).padStart(3,'0')+'.mp3';
-            let next=new Audio(url(1));next.preload='auto';
+            let cache={};
+            const load=n=>{if(!cache[n]){cache[n]=new Audio(url(n));cache[n].preload='auto';cache[n].load();}return cache[n];};
+            for(let k=start;k<=Math.min(end,start+3);k++)load(k);
             (function step(){
-              if(yStop||i>total)return;
-              yAudio=next;
+              if(!yPlaying)return;
+              if(i>end){stopYasser();return;}
+              yAudio=load(i);
               yAudio.playbackRate=1;
               highlight(i);
-              if(i<total){next=new Audio(url(i+1));next.preload='auto';}
-              yAudio.onended=()=>{i++;step();};
-              yAudio.play().catch(()=>{i++;step();});
+              for(let k=i+1;k<=Math.min(end,i+3);k++)load(k);
+              let moved=false;
+              const go=()=>{if(moved||!yPlaying)return;moved=true;i++;step();};
+              yAudio.onended=go;
+              yAudio.ontimeupdate=()=>{
+                if(yAudio.duration&&yAudio.currentTime>=yAudio.duration-0.12)go();
+              };
+              yAudio.play().catch(()=>setTimeout(go,300));
             })();
           }
           document.addEventListener('click',e=>{
@@ -100,11 +137,11 @@ jobs:
             if(b){
               let rec=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('ياسر سلامة')));
               let isY=rec&&rec.options[rec.selectedIndex]&&rec.options[rec.selectedIndex].text.includes('ياسر سلامة');
-              if(isY&&(b.textContent.includes('تشغيل السورة')||b.textContent.includes('تشغيل الصفحة'))){
+              let isPlay=b.textContent.includes('تشغيل السورة')||b.textContent.includes('تشغيل الصفحة');
+              if(isY&&(isPlay||b.textContent.includes('إيقاف'))){
                 e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
-                document.querySelectorAll('audio').forEach(a=>a.pause());
-                if(yAudio)yAudio.pause();
-                playYasser();
+                if(yPlaying)stopYasser();
+                else playYasser(b,b.textContent.includes('الصفحة'));
               }
               return;
             }
@@ -112,8 +149,7 @@ jobs:
             let el=e.target;
             let txt=(el.textContent||'').trim();
             if(!txt||txt.length>25||!/[\\u0600-\\u06FF]/.test(txt))return;
-            let words=txt.split(/\\s+/);
-            if(words.length>3)return;
+            if(txt.split(/\\s+/).length>3)return;
             document.querySelectorAll('.whl').forEach(x=>x.classList.remove('whl'));
             el.classList.add('whl');
             if(wordAudio)wordAudio.pause();
@@ -151,8 +187,8 @@ jobs:
           p.write_text(s)
           g=pathlib.Path('android/app/build.gradle')
           t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"', 'versionName "9.0"', t)
-          t=re.sub(r'versionCode \d+', 'versionCode 9', t)
+          t=re.sub(r'versionName "[^"]*"', 'versionName "10.0"', t)
+          t=re.sub(r'versionCode \d+', 'versionCode 10', t)
           g.write_text(t)
           PY
       - name: Add salawat sound, native alarm and permissions
@@ -278,5 +314,5 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: amaly-apk-v9
+          name: amaly-apk-v10
           path: android/app/build/outputs/apk/debug/app-debug.apk
