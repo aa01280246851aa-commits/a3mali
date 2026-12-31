@@ -23,53 +23,55 @@ jobs:
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('www/index.html');s=p.read_text(encoding='utf-8')
-          # ياسر سلامة الحدر بس
           s=s.replace('<option value="Yaser_Salamah_128kbps">ياسر سلامة</option>','')
           s=s.replace('<option value="FULL_HADR">ياسر سلامة - مصحف الحدر (سورة كاملة)</option>','')
-          # السرعة عادية
           s=s.replace("playbackRate=$('sheikh').value=='FAST_YASER'?1.75:1","playbackRate=1")
-          # هـ واحدة
           s=s.replace(".format(now)+' هـ'",".format(now)")
-          # شيل منبه الصلاة على النبي اللي من الإشعارات، يفضل المنبه اللي بره بس
           s=re.sub(r"if\(\$\('nSalawat'\)\.checked\)\{const m=.*?\}\n","",s)
           inj='''<style>.yhl{background:#3d5a73!important;color:#fff!important;border-radius:4px}</style>
           <script>
           shareApp=async function(){closeMenu();let d={title:'أعمالي',text:'تطبيق أعمالي، مصحف وأذكار وورد يومي',dialogTitle:'شارك التطبيق'};if(!location.origin.includes('localhost'))d.url=location.origin+'/';try{await Capacitor.registerPlugin('Share').share(d);}catch(e){if(navigator.share)await navigator.share(d).catch(()=>{});}};
           async function syncSal(){if(!window.Capacitor)return;let m=$('nSalawat').checked?+$('nSalawatEvery').value:0;try{await Capacitor.registerPlugin('Salawat').setMinutes({minutes:m});}catch(e){}}
-          setTimeout(syncSal,1500);
-          $('nSalawat').addEventListener('change',syncSal);
-          $('nSalawatEvery').addEventListener('change',syncSal);
+          setTimeout(syncSal,1500);$('nSalawat').addEventListener('change',syncSal);$('nSalawatEvery').addEventListener('change',syncSal);
           const oldSave=notifySave;notifySave=function(){oldSave();syncSal();};
-          function hlIndex(i){document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));let lines=document.querySelectorAll('.ayahLine');if(lines[i]){lines[i].classList.add('yhl');lines[i].scrollIntoView({block:'center',behavior:'smooth'});}}
-          function hlAyah(s,a){let list=buildPages()[currentPage]||[];let i=list.findIndex(x=>x.surahNum==s&&x.num==a);if(i>=0)hlIndex(i);}
-          let concatTimes=[],concatList=[];
+          function hlAyah(s,a){document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));let list=buildPages()[currentPage]||[],i=list.findIndex(x=>x.surahNum==s&&x.num==a),lines=document.querySelectorAll('.ayahLine');if(i>=0&&lines[i]){lines[i].classList.add('yhl');lines[i].scrollIntoView({block:'center',behavior:'smooth'});}}
+          async function fetchAyahs(list,folder,onP){let blobs=new Array(list.length),idx=0,done=0;async function w(){while(idx<list.length){let i=idx++;blobs[i]=await (await fetch('https://everyayah.com/data/'+folder+'/'+pad3(list[i].surahNum)+pad3(list[i].num)+'.mp3',{cache:'force-cache'})).blob();done++;if(onP)onP(done,list.length);}}await Promise.all([w(),w(),w(),w(),w(),w()]);return blobs;}
+          let cTimes=[],cList=[];
           async function playConcat(list,label){
             msg('جاري تحميل '+label+'...');
             try{
-              let blobs=new Array(list.length),idx=0;
-              async function w(){while(idx<list.length){let i=idx++;blobs[i]=await (await fetch('https://everyayah.com/data/Yaser_Salamah_128kbps/'+pad3(list[i].surahNum)+pad3(list[i].num)+'.mp3',{cache:'force-cache'})).blob();}}
-              await Promise.all([w(),w(),w(),w(),w(),w()]);
-              concatTimes=[];concatList=list;let acc=0;
-              for(let i=0;i<blobs.length;i++){let dur=await new Promise(res=>{let a=new Audio(URL.createObjectURL(blobs[i]));a.onloadedmetadata=()=>res(a.duration||0);a.onerror=()=>res(0);});concatTimes.push({from:acc,to:acc+dur});acc+=dur;}
+              let blobs=await fetchAyahs(list,sheikhFolder());
+              cTimes=[];cList=list;let acc=0;
+              for(let i=0;i<blobs.length;i++){let dur=await new Promise(res=>{let a=new Audio(URL.createObjectURL(blobs[i]));a.onloadedmetadata=()=>res(a.duration||0);a.onerror=()=>res(0);});cTimes.push({from:acc,to:acc+dur});acc+=dur;}
               let au=$('ayahAudio');au.pause();playList=[];
               au.src=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'}));
               au.defaultPlaybackRate=1;au.playbackRate=1;
-              au.ontimeupdate=()=>{if(au.playbackRate!=1)au.playbackRate=1;let i=concatTimes.findIndex(x=>au.currentTime>=x.from&&au.currentTime<x.to);if(i>=0)hlAyah(concatList[i].surahNum,concatList[i].num);};
+              au.ontimeupdate=()=>{if(au.playbackRate!=1)au.playbackRate=1;let i=cTimes.findIndex(x=>au.currentTime>=x.from&&au.currentTime<x.to);if(i>=0)hlAyah(cList[i].surahNum,cList[i].num);};
               au.onended=()=>document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));
               msg('');await au.play();au.playbackRate=1;
               if(list.length)hlAyah(list[0].surahNum,list[0].num);
             }catch(e){msg('الصوت محتاج نت');}
           }
-          const oldPlayPage=playPage,oldPlaySurah=playSurah,oldPlayAyah=playAyah,oldPlayNext=playNext;
-          playPage=function(){if($('sheikh').value=='FAST_YASER')playConcat((buildPages()[currentPage]||[]).slice(),'الصفحة');else oldPlayPage();};
-          playSurah=function(){if($('sheikh').value=='FAST_YASER'){let s=currentSurah();playConcat(AYAHS.filter(a=>a.surahNum==s).sort((a,b)=>a.num-b.num),'السورة');}else oldPlaySurah();};
-          playAyah=function(s,a){hlAyah(s,a);if($('sheikh').value=='FAST_YASER')playConcat([{surahNum:s,num:a}],'الآية');else oldPlayAyah(s,a);};
+          const oldPlayPage=playPage,oldPlaySurah=playSurah,oldPlayAyah=playAyah,oldPlayNext=playNext,oldDownload=downloadSurah;
+          playPage=function(){if($('sheikh').value=='FULL_ISLAM')oldPlayPage();else playConcat((buildPages()[currentPage]||[]).slice(),'الصفحة');};
+          playSurah=function(){if($('sheikh').value=='FULL_ISLAM')oldPlaySurah();else{let s=currentSurah();playConcat(AYAHS.filter(a=>a.surahNum==s).sort((a,b)=>a.num-b.num),'السورة');}};
+          playAyah=function(s,a){hlAyah(s,a);if($('sheikh').value=='FULL_ISLAM')oldPlayAyah(s,a);else playConcat([{surahNum:s,num:a}],'الآية');};
           playNext=function(){oldPlayNext();let a=playList[playIndex-1];if(a)hlAyah(a.surahNum,a.num);};
+          downloadSurah=async function(){
+            if($('sheikh').value=='FULL_ISLAM'){oldDownload();return;}
+            let s=currentSurah(),list=AYAHS.filter(a=>a.surahNum==s).sort((a,b)=>a.num-b.num);
+            let name=$('sheikh').options[$('sheikh').selectedIndex].text;
+            msg('بيحمّل سورة '+surahNames[s-1]+'... ٠ من '+list.length);
+            try{
+              let blobs=await fetchAyahs(list,sheikhFolder(),(d,t)=>msg('بيحمّل سورة '+surahNames[s-1]+'... '+d+' من '+t));
+              let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'}));
+              a.download='سورة '+surahNames[s-1]+' - '+name+'.mp3';a.click();
+              msg('اتحمّلت، هتلاقيها في التحميلات');
+            }catch(e){msg('التحميل محتاج نت، جرّب تاني');}
+          };
           </script>'''
-          if 'playConcat' not in s:
-              s=s.replace('</body>',inj+'</body>')
-          p.write_text(s,encoding='utf-8')
-          print('patched','playConcat' in s,'FULL_HADR' in s)
+          if 'playConcat' not in s:s=s.replace('</body>',inj+'</body>')
+          p.write_text(s,encoding='utf-8');print('patched','playConcat' in s)
           PY
       - run: |
           npx cap init "أعمالي" com.ahmed.amaly --web-dir=www
@@ -83,11 +85,9 @@ jobs:
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text()
-          s=re.sub(r'android:icon="[^"]*"','android:icon="@drawable/app_icon"',s)
-          s=re.sub(r'android:roundIcon="[^"]*"','android:roundIcon="@drawable/app_icon"',s)
-          p.write_text(s)
+          s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
           g=pathlib.Path('android/app/build.gradle');t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"','versionName "28.0"',t);t=re.sub(r'versionCode \d+','versionCode 28',t);g.write_text(t)
+          t=re.sub(r'versionName "[^"]*"','versionName "30.0"',t);t=re.sub(r'versionCode \d+','versionCode 30',t);g.write_text(t)
           PY
       - name: Native salawat
         run: |
@@ -100,8 +100,8 @@ jobs:
           import android.app.*;import android.content.*;import android.media.*;import android.os.*;
           public class SalawatReceiver extends BroadcastReceiver{
            static PendingIntent pi(Context c){return PendingIntent.getBroadcast(c,77,new Intent(c,SalawatReceiver.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
-           public static void schedule(Context c){int m=c.getSharedPreferences("salawat",Context.MODE_PRIVATE).getInt("minutes",0);AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);if(m<=0){am.cancel(pi(c));return;}long step=(long)m*60000L,at=((System.currentTimeMillis()/step)+1)*step;try{am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi(c));}catch(Exception e){try{am.setAlarmClock(new AlarmManager.AlarmClockInfo(at,PendingIntent.getActivity(c,78,new Intent(c,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)),pi(c));}catch(Exception e2){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi(c));}}}
-           public void onReceive(Context c,Intent in){schedule(c);if(Intent.ACTION_BOOT_COMPLETED.equals(in.getAction()))return;final PendingResult pr=goAsync();PowerManager pm=(PowerManager)c.getSystemService(Context.POWER_SERVICE);final PowerManager.WakeLock wl=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"amaly:s");wl.acquire(10000);new Thread(()->{try{MediaPlayer mp=MediaPlayer.create(c,R.raw.salawat);if(mp!=null){mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());mp.start();Thread.sleep(5500);mp.release();}}catch(Exception e){}try{if(wl.isHeld())wl.release();}catch(Exception e){}pr.finish();}).start();}
+           public static void schedule(Context c){int m=c.getSharedPreferences("salawat",Context.MODE_PRIVATE).getInt("minutes",0);AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);if(m<=0){am.cancel(pi(c));return;}long step=(long)m*60000L,at=((System.currentTimeMillis()/step)+1)*step;try{am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi(c));}catch(Exception e){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi(c));}}
+           public void onReceive(Context c,Intent in){schedule(c);if(Intent.ACTION_BOOT_COMPLETED.equals(in.getAction()))return;final PendingResult pr=goAsync();new Thread(()->{try{MediaPlayer mp=MediaPlayer.create(c,R.raw.salawat);if(mp!=null){mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());mp.start();Thread.sleep(5500);mp.release();}}catch(Exception e){}pr.finish();}).start();}
           }
           JAVA
           cat > android/app/src/main/java/com/ahmed/amaly/SalawatPlugin.java <<'JAVA'
@@ -121,13 +121,12 @@ jobs:
           m=pathlib.Path(main);t=m.read_text()
           if 'SalawatReceiver' not in t:
            t=t.replace('import com.getcapacitor.BridgeActivity;','import com.getcapacitor.BridgeActivity;\nimport android.app.AlarmManager;import android.content.*;import android.net.Uri;import android.os.*;import android.provider.Settings;import android.view.WindowManager;')
-           code='''registerPlugin(SalawatPlugin.class);super.onCreate(savedInstanceState);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);SalawatReceiver.schedule(this);try{AlarmManager am=(AlarmManager)getSystemService(Context.ALARM_SERVICE);if(Build.VERSION.SDK_INT>=31&&!am.canScheduleExactAlarms())startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){}try{PowerManager pm=(PowerManager)getSystemService(Context.POWER_SERVICE);if(!pm.isIgnoringBatteryOptimizations(getPackageName()))startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}catch(Exception e){}'''
+           code='registerPlugin(SalawatPlugin.class);super.onCreate(savedInstanceState);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);SalawatReceiver.schedule(this);try{AlarmManager am=(AlarmManager)getSystemService(Context.ALARM_SERVICE);if(Build.VERSION.SDK_INT>=31&&!am.canScheduleExactAlarms())startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){}try{PowerManager pm=(PowerManager)getSystemService(Context.POWER_SERVICE);if(!pm.isIgnoringBatteryOptimizations(getPackageName()))startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}catch(Exception e){}'
            t=t.replace('super.onCreate(savedInstanceState);',code,1) if 'void onCreate' in t else t.replace('public class MainActivity extends BridgeActivity {','public class MainActivity extends BridgeActivity {\n@Override public void onCreate(Bundle savedInstanceState){'+code+'}',1)
            m.write_text(t)
           print('native ok')
           PY
       - run: npx cap sync android
-      - run: |
-          cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v28, path: android/app/build/outputs/apk/debug/app-debug.apk}
+        with: {name: amaly-apk-v30, path: android/app/build/outputs/apk/debug/app-debug.apk}
