@@ -58,7 +58,10 @@ jobs:
           document.addEventListener('change',e=>{if(e.target.type=='time')setTimeout(schedWird,600)});
           const AYAH=[7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
           let yAudio=null,yPlaying=false,wordAudio=null,yBtn=null,yBtnTxt='';
-          let dedupeTries=0;
+          function reciterSelect(){
+            return [...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('الحصري')||o.text.includes('ياسر سلامة')));
+          }
+          let dedupeTries=0,restored=false;
           let dedupeTimer=setInterval(()=>{
             dedupeTries++;
             let done=false;
@@ -68,8 +71,27 @@ jobs:
               if(ys.length>=1&&ys[0].text!=='ياسر سلامة - مصحف الحدر')ys[0].text='ياسر سلامة - مصحف الحدر';
               if(ys.length>=1)done=true;
             });
+            let rec=reciterSelect();
+            if(rec&&!restored){
+              let saved=localStorage.getItem('myReciter');
+              if(saved){
+                let opt=[...rec.options].find(o=>o.text.includes(saved)||o.value===saved);
+                if(opt&&rec.value!==opt.value){
+                  rec.value=opt.value;
+                  rec.dispatchEvent(new Event('change',{bubbles:true}));
+                }
+              }
+              restored=true;
+            }
             if((done&&dedupeTries>3)||dedupeTries>20)clearInterval(dedupeTimer);
           },1000);
+          document.addEventListener('change',e=>{
+            let rec=reciterSelect();
+            if(rec&&e.target===rec){
+              let opt=rec.options[rec.selectedIndex];
+              if(opt)localStorage.setItem('myReciter',opt.text.includes('ياسر سلامة')?'ياسر سلامة':opt.text.trim());
+            }
+          },true);
           function highlight(n){
             document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));
             const ar=String(n).replace(/\\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
@@ -120,14 +142,14 @@ jobs:
               if(!yPlaying)return;
               if(i>end){stopYasser();return;}
               yAudio=load(i);
-              yAudio.playbackRate=1;
+              yAudio.playbackRate=1.25;
               highlight(i);
               for(let k=i+1;k<=Math.min(end,i+3);k++)load(k);
               let moved=false;
               const go=()=>{if(moved||!yPlaying)return;moved=true;i++;step();};
               yAudio.onended=go;
               yAudio.ontimeupdate=()=>{
-                if(yAudio.duration&&yAudio.currentTime>=yAudio.duration-0.12)go();
+                if(yAudio.duration&&yAudio.currentTime>=yAudio.duration-0.25)go();
               };
               yAudio.play().catch(()=>setTimeout(go,300));
             })();
@@ -135,7 +157,7 @@ jobs:
           document.addEventListener('click',e=>{
             let b=e.target.closest('button');
             if(b){
-              let rec=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('ياسر سلامة')));
+              let rec=reciterSelect();
               let isY=rec&&rec.options[rec.selectedIndex]&&rec.options[rec.selectedIndex].text.includes('ياسر سلامة');
               let isPlay=b.textContent.includes('تشغيل السورة')||b.textContent.includes('تشغيل الصفحة');
               if(isY&&(isPlay||b.textContent.includes('إيقاف'))){
@@ -187,8 +209,8 @@ jobs:
           p.write_text(s)
           g=pathlib.Path('android/app/build.gradle')
           t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"', 'versionName "10.0"', t)
-          t=re.sub(r'versionCode \d+', 'versionCode 10', t)
+          t=re.sub(r'versionName "[^"]*"', 'versionName "12.0"', t)
+          t=re.sub(r'versionCode \d+', 'versionCode 12', t)
           g.write_text(t)
           PY
       - name: Add salawat sound, native alarm and permissions
@@ -209,11 +231,16 @@ jobs:
           import android.media.MediaPlayer;
           import android.os.PowerManager;
           public class SalawatReceiver extends BroadcastReceiver {
-            public static void schedule(Context c, int mins){
+            static long nextBoundary(){
+              long now=System.currentTimeMillis();
+              long step=5*60000L;
+              return ((now/step)+1)*step;
+            }
+            public static void schedule(Context c){
               AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
               Intent i=new Intent(c,SalawatReceiver.class);
               PendingIntent pi=PendingIntent.getBroadcast(c,77,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-              long at=System.currentTimeMillis()+mins*60000L;
+              long at=nextBoundary();
               Intent show=new Intent(c,MainActivity.class);
               PendingIntent spi=PendingIntent.getActivity(c,78,show,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
               try{
@@ -223,9 +250,14 @@ jobs:
                 catch(Exception e2){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);}
               }
             }
+            public static void scheduleIfNone(Context c){
+              Intent i=new Intent(c,SalawatReceiver.class);
+              PendingIntent pi=PendingIntent.getBroadcast(c,77,i,PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE);
+              if(pi==null)schedule(c);
+            }
             @Override public void onReceive(Context c, Intent intent){
-              if(Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())){schedule(c,5);return;}
-              schedule(c,5);
+              schedule(c);
+              if(Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()))return;
               final PendingResult pr=goAsync();
               PowerManager pm=(PowerManager)c.getSystemService(Context.POWER_SERVICE);
               final PowerManager.WakeLock wl=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"amaly:salawat");
@@ -282,7 +314,7 @@ jobs:
           import android.os.PowerManager;
           import android.provider.Settings;''')
               code='''super.onCreate(savedInstanceState);
-              SalawatReceiver.schedule(this,5);
+              SalawatReceiver.scheduleIfNone(this);
               try{
                 AlarmManager am=(AlarmManager)getSystemService(Context.ALARM_SERVICE);
                 if(Build.VERSION.SDK_INT>=31 && !am.canScheduleExactAlarms()){
@@ -314,5 +346,5 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: amaly-apk-v10
+          name: amaly-apk-v12
           path: android/app/build/outputs/apk/debug/app-debug.apk
