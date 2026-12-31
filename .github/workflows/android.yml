@@ -21,55 +21,55 @@ jobs:
           cp index.html header.jpg icon.png quran-data.js www/
           cp manifest.json www/ || true
           python3 - <<'PY'
-          import pathlib,re,json,urllib.request
+          import pathlib,re
           p=pathlib.Path('www/index.html');s=p.read_text(encoding='utf-8')
-          urls=re.findall(r'https?://[^\s"\'<>\)]+',s)
-          bad=('googleapis','gstatic','everyayah','hisnmuslim','mp3quran','islamic','cdn','fonts','w3.org','translate.google','alquran')
-          cand=[u for u in urls if not any(b in u for b in bad)]
-          share=cand[0] if cand else ''
-          meta=json.loads(urllib.request.urlopen('https://api.alquran.cloud/v1/meta').read())
-          pages=[[r['surah'],r['ayah']] for r in meta['data']['pages']['references']]
-          s=re.sub(r'playbackRate\s*=\s*1\.(25|5|75)','playbackRate=1',s)
-          inj='''<style>.yhl{background:#3d5a73!important;color:#fff!important;border-radius:4px}.whl{background:#d4af37!important;color:#000!important;border-radius:6px}</style>
+          # ياسر سلامة الحدر بس
+          s=s.replace('<option value="Yaser_Salamah_128kbps">ياسر سلامة</option>','')
+          s=s.replace('<option value="FULL_HADR">ياسر سلامة - مصحف الحدر (سورة كاملة)</option>','')
+          # السرعة عادية
+          s=s.replace("playbackRate=$('sheikh').value=='FAST_YASER'?1.75:1","playbackRate=1")
+          # هـ واحدة
+          s=s.replace(".format(now)+' هـ'",".format(now)")
+          # شيل منبه الصلاة على النبي اللي من الإشعارات، يفضل المنبه اللي بره بس
+          s=re.sub(r"if\(\$\('nSalawat'\)\.checked\)\{const m=.*?\}\n","",s)
+          inj='''<style>.yhl{background:#3d5a73!important;color:#fff!important;border-radius:4px}</style>
           <script>
-          const SHARE_URL='__SHARE__',PAGES=__PAGES__;
-          const AYAH=[7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
-          function fixHijri(){document.querySelectorAll('*').forEach(e=>{if(e.children.length==0&&e.textContent.includes('هـ هـ'))e.textContent=e.textContent.replace(/هـ\\s*هـ/g,'هـ');});}
-          setInterval(fixHijri,1000);
-          document.addEventListener('click',async e=>{let el=e.target;for(let i=0;i<4&&el;i++){if((el.textContent||'').trim()=='شارك التطبيق'){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();let d={title:'أعمالي',text:'تطبيق أعمالي، مصحف وأذكار وورد يومي',url:SHARE_URL,dialogTitle:'شارك التطبيق'};try{await Capacitor.registerPlugin('Share').share(d);}catch(x){if(navigator.share)await navigator.share(d).catch(()=>{});}return;}el=el.parentElement;}},true);
-          async function schedWird(){if(!window.Capacitor)return;const LN=Capacitor.registerPlugin('LocalNotifications');await LN.requestPermissions();try{await LN.createChannel({id:'wird',name:'الورد والأذكار',importance:5,visibility:1,vibration:true});}catch(e){}let list=[],names=['معاد الورد','معاد أذكار النوم'];[...document.querySelectorAll('input[type=time]')].slice(0,2).forEach((t,i)=>{if(!t.value)return;let[h,m]=t.value.split(':').map(Number),d=new Date();d.setHours(h,m,0,0);if(d<Date.now())d.setDate(d.getDate()+1);list.push({id:3000+i,title:'أعمالي',body:names[i],channelId:'wird',schedule:{at:d,allowWhileIdle:true}});});if(list.length)await LN.schedule({notifications:list});}
-          setTimeout(schedWird,2000);
-          document.addEventListener('change',e=>{if(e.target.type=='time')setTimeout(schedWird,600);},true);
-          function salMin(t){t=t.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));let n=parseInt((t.match(/\\d+/)||[])[0]);if(t.includes('ربع'))return 15;if(t.includes('نص')||t.includes('نصف'))return 30;if(t.includes('مرتين'))return 720;if(t.includes('ثلاث')||t.includes('تلات'))return 480;if(t.includes('تسع'))return 160;if(t.includes('دقيق')||t.includes('دقائق')||t.includes('دقايق'))return n||5;if(t.includes('ساعة'))return (n||1)*60;if(t.includes('يوم'))return n?Math.round(1440/n):720;return null;}
-          let lastSal=null;
-          async function syncSal(){if(!window.Capacitor)return;let sel=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('كل')&&(o.text.includes('دقيق')||o.text.includes('دقائق')||o.text.includes('ربع')||o.text.includes('يوم'))));if(!sel||!sel.options[sel.selectedIndex])return;let m=salMin(sel.options[sel.selectedIndex].text);if(!m||m==lastSal)return;lastSal=m;try{await Capacitor.registerPlugin('Salawat').setMinutes({minutes:m});}catch(e){lastSal=null;}}
-          setInterval(syncSal,2000);
-          document.addEventListener('change',()=>{lastSal=null;setTimeout(syncSal,300);},true);
-          function recSel(){return [...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('ياسر سلامة')));}
-          function isYas(){let r=recSel();return r&&r.options[r.selectedIndex]&&r.options[r.selectedIndex].text.includes('ياسر سلامة');}
-          let restored=false;
-          function dedupe(){document.querySelectorAll('select').forEach(sel=>{let ys=[...sel.options].filter(o=>o.text.includes('ياسر سلامة'));if(!ys.length)return;let keep=ys.find(o=>o.text.includes('حدر')&&!o.text.includes('سورة كاملة'))||ys[0];ys.filter(o=>o!==keep).forEach(o=>o.remove());keep.text='ياسر سلامة - مصحف الحدر';});let r=recSel();if(r&&!restored){let saved=localStorage.getItem('myReciter');if(saved){let o=[...r.options].find(x=>x.text.includes(saved));if(o&&r.value!==o.value){r.value=o.value;r.dispatchEvent(new Event('change',{bubbles:true}));}}restored=true;}}
-          setInterval(dedupe,500);
-          document.addEventListener('change',e=>{let r=recSel();if(r&&e.target===r&&r.options[r.selectedIndex])localStorage.setItem('myReciter',r.options[r.selectedIndex].text.includes('ياسر سلامة')?'ياسر سلامة':r.options[r.selectedIndex].text.trim());},true);
-          function toAr(n){return String(n).replace(/\\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);}
-          function isNum(t){return /^[٠-٩]+$/.test(t.replace(/[()﴿﴾۝\\s]/g,''));}
-          function hl(n){document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));let sp=[...document.querySelectorAll('span')].filter(e=>e.textContent.trim());let idx=sp.findIndex(e=>e.children.length==0&&e.textContent.trim().replace(/[()﴿﴾۝\\s]/g,'')==toAr(n));if(idx<0)return;let first=null;for(let i=idx-1,c=0;i>=0&&c<200;i--){let e=sp[i],t=e.textContent.trim();if(e.children.length)continue;if(isNum(t))break;if(t.length>40)continue;e.classList.add('yhl');first=e;c++;}if(first)first.scrollIntoView({block:'center',behavior:'smooth'});}
-          function curSurah(){let sel=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('الفاتحة')));let v=sel?(parseInt(sel.value)||sel.selectedIndex+1):1;return v>=1&&v<=114?v:1;}
-          function curPage(){let best=null,bt=1e9;document.querySelectorAll('input').forEach(inp=>{let v=parseInt((inp.value||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)));if(v>=1&&v<=604&&inp.type!='time'){let r=inp.getBoundingClientRect();if(r.width>0&&Math.abs(r.top)<bt){bt=Math.abs(r.top);best=v;}}});return best;}
-          function pageList(pg){let st=PAGES[pg-1],nx=pg<604?PAGES[pg]:[115,1],list=[],su=st[0],ay=st[1];while(su<nx[0]||(su==nx[0]&&ay<nx[1])){list.push({surah:su,ayah:ay});ay++;if(ay>AYAH[su-1]){su++;ay=1;}if(su>114)break;}return list;}
-          let times=[],busy=false,wordAudio=null;
-          async function playList(btn,list,label){if(busy)return;busy=true;let old=btn?btn.textContent:'';if(btn)btn.textContent='جاري تحميل '+label+'...';try{let blobs=new Array(list.length),idx=0;async function w(){while(idx<list.length){let i=idx++;let u='https://everyayah.com/data/Yaser_Salamah_128kbps/'+String(list[i].surah).padStart(3,'0')+String(list[i].ayah).padStart(3,'0')+'.mp3';blobs[i]=await (await fetch(u,{cache:'force-cache'})).blob();}}await Promise.all([w(),w(),w(),w(),w(),w()]);times=[];let acc=0;for(let i=0;i<blobs.length;i++){let dur=await new Promise(res=>{let a=new Audio(URL.createObjectURL(blobs[i]));a.onloadedmetadata=()=>res(a.duration||0);a.onerror=()=>res(0);});times.push({ayah:list[i].ayah,from:acc,to:acc+dur});acc+=dur;}let audio=document.querySelector('audio');if(!audio){audio=document.createElement('audio');audio.controls=true;document.body.appendChild(audio);}audio.pause();audio.src=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'}));audio.defaultPlaybackRate=1;audio.playbackRate=1;audio.ontimeupdate=()=>{if(audio.playbackRate!=1)audio.playbackRate=1;let c=times.find(x=>audio.currentTime>=x.from&&audio.currentTime<x.to);if(c)hl(c.ayah);};audio.onended=()=>document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));await audio.play();audio.playbackRate=1;if(list.length)hl(list[0].ayah);}catch(e){if(btn)btn.textContent='حصلت مشكلة في التحميل';setTimeout(()=>{if(btn)btn.textContent=old;},2000);busy=false;return;}if(btn)btn.textContent=old;busy=false;}
-          function ayahSrc(src){let m=src.match(/(\\d{3})(\\d{3})\\.mp3/);if(m)return parseInt(m[2]);m=src.match(/(\\d{1,3})[\\/_-](\\d{1,3})\\.mp3/);return m?parseInt(m[2]):null;}
-          function watch(a){if(a.dataset.watched)return;a.dataset.watched=1;a.addEventListener('ratechange',()=>{if(isYas()&&a.playbackRate!=1)a.playbackRate=1;});let chk=()=>{if(isYas()){a.defaultPlaybackRate=1;if(a.playbackRate!=1)a.playbackRate=1;}let ay=ayahSrc(a.currentSrc||a.src||'');if(ay)hl(ay);};a.addEventListener('play',chk);a.addEventListener('loadedmetadata',chk);}
-          setInterval(()=>document.querySelectorAll('audio').forEach(watch),500);
-          function playBtn(e){let el=e.target;for(let i=0;i<5&&el;i++){let t=(el.textContent||'').trim();if(isYas()&&(t=='تشغيل الصفحة'||t=='تشغيل السورة')){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();if(e.type=='pointerdown'){if(t=='تشغيل الصفحة'){let pg=curPage();if(pg)playList(el,pageList(pg),'صفحة '+toAr(pg));}else{let su=curSurah(),list=[];for(let n=1;n<=AYAH[su-1];n++)list.push({surah:su,ayah:n});playList(el,list,'السورة');}}return true;}el=el.parentElement;}return false;}
-          document.addEventListener('pointerdown',playBtn,true);
-          document.addEventListener('click',e=>{if(playBtn(e))return;if(e.target.closest('select,input,a,button'))return;let txt=(e.target.textContent||'').trim();if(isNum(txt)&&e.target.children.length==0){let st=parseInt(txt.replace(/[^٠-٩]/g,'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)));hl(st);if(isYas()){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();playList(null,[{surah:curSurah(),ayah:st}],'الآية');}return;}if(!txt||txt.length>25||!/[\\u0600-\\u06FF]/.test(txt)||txt.split(/\\s+/).length>3)return;document.querySelectorAll('.whl').forEach(x=>x.classList.remove('whl'));e.target.classList.add('whl');if(wordAudio)wordAudio.pause();wordAudio=new Audio('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q='+encodeURIComponent(txt));wordAudio.play().catch(()=>{try{let u=new SpeechSynthesisUtterance(txt);u.lang='ar-SA';speechSynthesis.speak(u);}catch(x){}});},true);
+          shareApp=async function(){closeMenu();let d={title:'أعمالي',text:'تطبيق أعمالي، مصحف وأذكار وورد يومي',dialogTitle:'شارك التطبيق'};if(!location.origin.includes('localhost'))d.url=location.origin+'/';try{await Capacitor.registerPlugin('Share').share(d);}catch(e){if(navigator.share)await navigator.share(d).catch(()=>{});}};
+          async function syncSal(){if(!window.Capacitor)return;let m=$('nSalawat').checked?+$('nSalawatEvery').value:0;try{await Capacitor.registerPlugin('Salawat').setMinutes({minutes:m});}catch(e){}}
+          setTimeout(syncSal,1500);
+          $('nSalawat').addEventListener('change',syncSal);
+          $('nSalawatEvery').addEventListener('change',syncSal);
+          const oldSave=notifySave;notifySave=function(){oldSave();syncSal();};
+          function hlIndex(i){document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));let lines=document.querySelectorAll('.ayahLine');if(lines[i]){lines[i].classList.add('yhl');lines[i].scrollIntoView({block:'center',behavior:'smooth'});}}
+          function hlAyah(s,a){let list=buildPages()[currentPage]||[];let i=list.findIndex(x=>x.surahNum==s&&x.num==a);if(i>=0)hlIndex(i);}
+          let concatTimes=[],concatList=[];
+          async function playConcat(list,label){
+            msg('جاري تحميل '+label+'...');
+            try{
+              let blobs=new Array(list.length),idx=0;
+              async function w(){while(idx<list.length){let i=idx++;blobs[i]=await (await fetch('https://everyayah.com/data/Yaser_Salamah_128kbps/'+pad3(list[i].surahNum)+pad3(list[i].num)+'.mp3',{cache:'force-cache'})).blob();}}
+              await Promise.all([w(),w(),w(),w(),w(),w()]);
+              concatTimes=[];concatList=list;let acc=0;
+              for(let i=0;i<blobs.length;i++){let dur=await new Promise(res=>{let a=new Audio(URL.createObjectURL(blobs[i]));a.onloadedmetadata=()=>res(a.duration||0);a.onerror=()=>res(0);});concatTimes.push({from:acc,to:acc+dur});acc+=dur;}
+              let au=$('ayahAudio');au.pause();playList=[];
+              au.src=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'}));
+              au.defaultPlaybackRate=1;au.playbackRate=1;
+              au.ontimeupdate=()=>{if(au.playbackRate!=1)au.playbackRate=1;let i=concatTimes.findIndex(x=>au.currentTime>=x.from&&au.currentTime<x.to);if(i>=0)hlAyah(concatList[i].surahNum,concatList[i].num);};
+              au.onended=()=>document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));
+              msg('');await au.play();au.playbackRate=1;
+              if(list.length)hlAyah(list[0].surahNum,list[0].num);
+            }catch(e){msg('الصوت محتاج نت');}
+          }
+          const oldPlayPage=playPage,oldPlaySurah=playSurah,oldPlayAyah=playAyah,oldPlayNext=playNext;
+          playPage=function(){if($('sheikh').value=='FAST_YASER')playConcat((buildPages()[currentPage]||[]).slice(),'الصفحة');else oldPlayPage();};
+          playSurah=function(){if($('sheikh').value=='FAST_YASER'){let s=currentSurah();playConcat(AYAHS.filter(a=>a.surahNum==s).sort((a,b)=>a.num-b.num),'السورة');}else oldPlaySurah();};
+          playAyah=function(s,a){hlAyah(s,a);if($('sheikh').value=='FAST_YASER')playConcat([{surahNum:s,num:a}],'الآية');else oldPlayAyah(s,a);};
+          playNext=function(){oldPlayNext();let a=playList[playIndex-1];if(a)hlAyah(a.surahNum,a.num);};
           </script>'''
-          inj=inj.replace('__SHARE__',share).replace('__PAGES__',json.dumps(pages))
-          if 'fixHijri' not in s:
-              s=s.replace('</body>',inj+'</body>') if '</body>' in s else s+inj
-          p.write_text(s,encoding='utf-8');print('patched','fixHijri' in s)
+          if 'playConcat' not in s:
+              s=s.replace('</body>',inj+'</body>')
+          p.write_text(s,encoding='utf-8')
+          print('patched','playConcat' in s,'FULL_HADR' in s)
           PY
       - run: |
           npx cap init "أعمالي" com.ahmed.amaly --web-dir=www
@@ -87,7 +87,7 @@ jobs:
           s=re.sub(r'android:roundIcon="[^"]*"','android:roundIcon="@drawable/app_icon"',s)
           p.write_text(s)
           g=pathlib.Path('android/app/build.gradle');t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"','versionName "27.0"',t);t=re.sub(r'versionCode \d+','versionCode 27',t);g.write_text(t)
+          t=re.sub(r'versionName "[^"]*"','versionName "28.0"',t);t=re.sub(r'versionCode \d+','versionCode 28',t);g.write_text(t)
           PY
       - name: Native salawat
         run: |
@@ -99,7 +99,8 @@ jobs:
           package com.ahmed.amaly;
           import android.app.*;import android.content.*;import android.media.*;import android.os.*;
           public class SalawatReceiver extends BroadcastReceiver{
-           public static void schedule(Context c){int m=c.getSharedPreferences("salawat",Context.MODE_PRIVATE).getInt("minutes",5);long step=(long)m*60000L,at=((System.currentTimeMillis()/step)+1)*step;AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);PendingIntent pi=PendingIntent.getBroadcast(c,77,new Intent(c,SalawatReceiver.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);try{am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);}catch(Exception e){try{am.setAlarmClock(new AlarmManager.AlarmClockInfo(at,PendingIntent.getActivity(c,78,new Intent(c,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)),pi);}catch(Exception e2){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);}}}
+           static PendingIntent pi(Context c){return PendingIntent.getBroadcast(c,77,new Intent(c,SalawatReceiver.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
+           public static void schedule(Context c){int m=c.getSharedPreferences("salawat",Context.MODE_PRIVATE).getInt("minutes",0);AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);if(m<=0){am.cancel(pi(c));return;}long step=(long)m*60000L,at=((System.currentTimeMillis()/step)+1)*step;try{am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi(c));}catch(Exception e){try{am.setAlarmClock(new AlarmManager.AlarmClockInfo(at,PendingIntent.getActivity(c,78,new Intent(c,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)),pi(c));}catch(Exception e2){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi(c));}}}
            public void onReceive(Context c,Intent in){schedule(c);if(Intent.ACTION_BOOT_COMPLETED.equals(in.getAction()))return;final PendingResult pr=goAsync();PowerManager pm=(PowerManager)c.getSystemService(Context.POWER_SERVICE);final PowerManager.WakeLock wl=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"amaly:s");wl.acquire(10000);new Thread(()->{try{MediaPlayer mp=MediaPlayer.create(c,R.raw.salawat);if(mp!=null){mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());mp.start();Thread.sleep(5500);mp.release();}}catch(Exception e){}try{if(wl.isHeld())wl.release();}catch(Exception e){}pr.finish();}).start();}
           }
           JAVA
@@ -107,7 +108,7 @@ jobs:
           package com.ahmed.amaly;
           import android.content.Context;import com.getcapacitor.*;import com.getcapacitor.annotation.CapacitorPlugin;
           @CapacitorPlugin(name="Salawat")
-          public class SalawatPlugin extends Plugin{@PluginMethod public void setMinutes(PluginCall call){getContext().getSharedPreferences("salawat",Context.MODE_PRIVATE).edit().putInt("minutes",call.getInt("minutes",5)).apply();SalawatReceiver.schedule(getContext());call.resolve();}}
+          public class SalawatPlugin extends Plugin{@PluginMethod public void setMinutes(PluginCall call){getContext().getSharedPreferences("salawat",Context.MODE_PRIVATE).edit().putInt("minutes",call.getInt("minutes",0)).apply();SalawatReceiver.schedule(getContext());call.resolve();}}
           JAVA
           python3 - <<'PY'
           import pathlib,glob
@@ -129,4 +130,4 @@ jobs:
       - run: |
           cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v27, path: android/app/build/outputs/apk/debug/app-debug.apk}
+        with: {name: amaly-apk-v28, path: android/app/build/outputs/apk/debug/app-debug.apk}
