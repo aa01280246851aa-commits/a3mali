@@ -25,15 +25,22 @@ jobs:
           p=pathlib.Path('www/index.html');s=p.read_text(encoding='utf-8')
           s=s.replace('<option value="Yaser_Salamah_128kbps">ياسر سلامة</option>','')
           s=s.replace('<option value="FULL_HADR">ياسر سلامة - مصحف الحدر (سورة كاملة)</option>','')
-          s=s.replace("playbackRate=$('sheikh').value=='FAST_YASER'?1.75:1","playbackRate=1")
           s=s.replace(".format(now)+' هـ'",".format(now)")
           s=re.sub(r"if\(\$\('nSalawat'\)\.checked\)\{const m=.*?\}\n","",s)
           inj='''<style>.ayahLine.yhl .word,.ayahLine.yhl .ayahNum{background:#3d5a73!important;color:#fff!important;border-radius:4px}</style>
           <script>
           shareApp=async function(){closeMenu();let txt='تطبيق أعمالي، مصحف وأذكار وورد يومي'+(location.origin.includes('localhost')?'':'\\n'+location.origin+'/');try{await Capacitor.Plugins.ShareApp.share({text:txt});}catch(e){alert('القايمة مفتحتش');}};
+          let savedSheikh=localStorage.getItem('sheikh');if(savedSheikh&&[...$('sheikh').options].some(o=>o.value==savedSheikh))$('sheikh').value=savedSheikh;
+          $('sheikh').addEventListener('change',()=>localStorage.setItem('sheikh',$('sheikh').value));
+          document.querySelectorAll('select,input[type=checkbox],input[type=time]').forEach(el=>{if(!el.id)return;let v=localStorage.getItem('set_'+el.id);if(v!==null){if(el.type=='checkbox')el.checked=v=='1';else el.value=v;}});
+          document.querySelectorAll('select,input[type=checkbox],input[type=time]').forEach(el=>{if(!el.id)return;el.addEventListener('change',()=>localStorage.setItem('set_'+el.id,el.type=='checkbox'?(el.checked?'1':'0'):el.value));});
+          let myRate=parseFloat(localStorage.getItem('rate'))||1;
+          $('ayahAudio').addEventListener('ratechange',()=>{myRate=$('ayahAudio').playbackRate;localStorage.setItem('rate',myRate);$('ayahAudio').defaultPlaybackRate=myRate;});
+          $('ayahAudio').addEventListener('play',()=>{$('ayahAudio').defaultPlaybackRate=myRate;if($('ayahAudio').playbackRate!=myRate)$('ayahAudio').playbackRate=myRate;});
           async function syncSal(){if(!window.Capacitor||!Capacitor.Plugins.Salawat)return;let m=$('nSalawat').checked?parseInt($('nSalawatEvery').value)||5:0;try{await Capacitor.Plugins.Salawat.setMinutes({minutes:m});}catch(e){}}
           setTimeout(syncSal,1000);setInterval(syncSal,60000);$('nSalawat').addEventListener('change',syncSal);$('nSalawatEvery').addEventListener('change',syncSal);
           const oldSave=notifySave;notifySave=function(){oldSave();syncSal();};
+          document.querySelectorAll('input[type=time],input[type=checkbox],select').forEach(el=>el.addEventListener('change',()=>setTimeout(()=>{try{notifySave();}catch(e){}},300)));
           function hlAyah(s,a){document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));let list=buildPages()[currentPage]||[],i=list.findIndex(x=>x.surahNum==s&&x.num==a),lines=document.querySelectorAll('.ayahLine');if(i>=0&&lines[i])lines[i].classList.add('yhl');}
           async function fetchOne(a,folder){let url='https://everyayah.com/data/'+folder+'/'+pad3(a.surahNum)+pad3(a.num)+'.mp3';for(let t=0;t<3;t++){try{let c=new AbortController();setTimeout(()=>c.abort(),15000);let buf=await (await fetch(url,{cache:'force-cache',signal:c.signal})).arrayBuffer();let b=new Uint8Array(buf);if(b[0]==73&&b[1]==68&&b[2]==51){let size=10+((b[6]&127)<<21|(b[7]&127)<<14|(b[8]&127)<<7|(b[9]&127));buf=buf.slice(size);}if(buf.byteLength>1000)return new Blob([buf],{type:'audio/mpeg'});}catch(e){}}return null;}
           async function fetchAyahs(list,folder,onP){let blobs=new Array(list.length),idx=0,done=0;async function w(){while(idx<list.length){let i=idx++;blobs[i]=await fetchOne(list[i],folder);done++;if(onP)onP(done,list.length);}}await Promise.all([w(),w(),w(),w(),w(),w()]);return blobs;}
@@ -47,10 +54,10 @@ jobs:
             for(let i=0;i<blobs.length;i++){let dur=await new Promise(res=>{let a=new Audio(URL.createObjectURL(blobs[i]));a.onloadedmetadata=()=>res(a.duration||0);a.onerror=()=>res(0);setTimeout(()=>res(0),3000);});cTimes.push({from:acc,to:acc+dur});acc+=dur;}
             let au=$('ayahAudio');au.pause();playList=[];
             au.src=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'}));
-            au.defaultPlaybackRate=1;au.playbackRate=1;
-            au.ontimeupdate=()=>{if(au.playbackRate!=1)au.playbackRate=1;let i=cTimes.findIndex(x=>au.currentTime>=x.from&&au.currentTime<x.to);if(i>=0)hlAyah(cList[i].surahNum,cList[i].num);};
+            au.defaultPlaybackRate=myRate;
+            au.ontimeupdate=()=>{let i=cTimes.findIndex(x=>au.currentTime>=x.from&&au.currentTime<x.to);if(i>=0)hlAyah(cList[i].surahNum,cList[i].num);};
             au.onended=()=>document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));
-            msg('');try{await au.play();}catch(e){}au.playbackRate=1;
+            msg('');try{await au.play();}catch(e){}
             hlAyah(cList[0].surahNum,cList[0].num);
           }
           const oldPlayPage=playPage,oldPlaySurah=playSurah,oldPlayAyah=playAyah,oldPlayNext=playNext,oldDownload=downloadSurah;
@@ -87,7 +94,7 @@ jobs:
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text()
           s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
           g=pathlib.Path('android/app/build.gradle');t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"','versionName "33.0"',t);t=re.sub(r'versionCode \d+','versionCode 33',t);g.write_text(t)
+          t=re.sub(r'versionName "[^"]*"','versionName "35.0"',t);t=re.sub(r'versionCode \d+','versionCode 35',t);g.write_text(t)
           PY
       - name: Native
         run: |
@@ -135,4 +142,4 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v33, path: android/app/build/outputs/apk/debug/app-debug.apk}
+        with: {name: amaly-apk-v35, path: android/app/build/outputs/apk/debug/app-debug.apk}
