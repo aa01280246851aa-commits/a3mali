@@ -34,9 +34,9 @@ jobs:
               if old: break
           assert old,'old workflow not found'
           inj=old.split("inj='''",1)[1].split("'''",1)[0]
-          inj=re.sub(r'APP_VER=\d+','APP_VER=46',inj)
+          inj=re.sub(r'APP_VER=\d+','APP_VER=47',inj)
           link='https://github.com/aa01280246851aa-commits/a3mali/releases/latest'
-          inj=re.sub(r"(?:window\.)?location\.(?:href|origin|host)","'"+link+"'",inj)
+          inj=inj.replace("location.origin+'/'","'"+link+"'")
           pathlib.Path('/tmp/inj.txt').write_text(inj,encoding='utf-8')
           for name in ['SalawatReceiver','Plugins']:
               code=re.split(name+r"\.java <<'JAVA'[^\n]*\n",old)[1]
@@ -60,15 +60,13 @@ jobs:
           import pathlib,re
           p=pathlib.Path('www/index.html');s=p.read_text(encoding='utf-8')
           link='https://github.com/aa01280246851aa-commits/a3mali/releases/latest'
-          s=re.sub(r"(?:window\.)?location\.(?:href|origin|host)","'"+link+"'",s)
-          s=s.replace('https://localhost/',link).replace('https://localhost',link)
+          assert "location.origin+'/'" in s,'share line not found'
+          s=s.replace("text:'تطبيق أعمالي',url:location.origin+'/'","text:'تطبيق أعمالي، مصحف بالتفسير وأذكار وورد يومي، نزّله من هنا:',url:'"+link+"'")
           s=s.replace(".format(now)+' هـ'",".format(now)")
           s=re.sub(r"if\(\$\('nSalawat'\)\.checked\)\{const m=.*?\}\n","",s)
           inj=pathlib.Path('/tmp/inj.txt').read_text(encoding='utf-8')
           if 'playConcat' not in s:s=s.replace('</body>',inj+'</body>')
-          over="</script><script>window.shareApp=async()=>{try{closeMenu()}catch(e){}try{await Capacitor.Plugins.ShareApp.share({text:'تطبيق أعمالي، مصحف بالتفسير وأذكار وورد يومي، نزّله من هنا: "+link+"'});}catch(e){alert('القايمة مفتحتش: '+e.message);}};</script>"
-          s=s.replace('</body>',over+'</body>')
-          p.write_text(s,encoding='utf-8');print('patched')
+          p.write_text(s,encoding='utf-8');print('patched share ok')
           PY
       - run: |
           npx cap init "أعمالي" com.ahmed.amaly --web-dir=www
@@ -83,7 +81,7 @@ jobs:
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text();s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
-          g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "46.0"',t);t=re.sub(r'versionCode \d+','versionCode 46',t)
+          g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "47.0"',t);t=re.sub(r'versionCode \d+','versionCode 47',t)
           t+="\nandroid {\n compileSdk 35\n defaultConfig {\n  minSdk 23\n  targetSdk 35\n }\n signingConfigs {\n  fixed {\n   storeFile file('../keystore.jks')\n   storePassword 'amaly123'\n   keyAlias 'amaly'\n   keyPassword 'amaly123'\n  }\n }\n buildTypes {\n  debug {\n   signingConfig signingConfigs.fixed\n  }\n  release {\n   signingConfig signingConfigs.fixed\n  }\n }\n}\n"
           g.write_text(t)
           PY
@@ -114,9 +112,9 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v46, path: "android/app/build/outputs/apk/debug/app-debug.apk\nkeystore-base64.txt"}
+        with: {name: amaly-apk-v47, path: "android/app/build/outputs/apk/debug/app-debug.apk\nkeystore-base64.txt"}
       - name: Publish release
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk amaly.apk
-          gh release create v46 amaly.apk --title v46 --notes update || gh release upload v46 amaly.apk --clobber
+          gh release create v47 amaly.apk --title v47 --notes update || gh release upload v47 amaly.apk --clobber
