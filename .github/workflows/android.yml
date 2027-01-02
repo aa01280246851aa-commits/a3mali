@@ -23,9 +23,6 @@ jobs:
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('www/index.html');s=p.read_text(encoding='utf-8')
-          print('MP3 URLS:',re.findall(r'https?://[^\s"\'<>]+\.mp3[^\s"\'<>]*',s)[:20])
-          s=s.replace('<option value="Yaser_Salamah_128kbps">ياسر سلامة</option>','')
-          s=s.replace('<option value="FULL_HADR">ياسر سلامة - مصحف الحدر (سورة كاملة)</option>','')
           s=s.replace(".format(now)+' هـ'",".format(now)")
           s=re.sub(r"if\(\$\('nSalawat'\)\.checked\)\{const m=.*?\}\n","",s)
           inj='''<style>.ayahLine.yhl .word,.ayahLine.yhl .ayahNum{background:#3d5a73!important;color:#fff!important;border-radius:4px}</style>
@@ -48,19 +45,43 @@ jobs:
           async function syncSal(){if(!window.Capacitor||!Capacitor.Plugins.Salawat)return;let m=$('nSalawat').checked?parseInt($('nSalawatEvery').value)||5:0;try{await Capacitor.Plugins.Salawat.setMinutes({minutes:m,sound:salSound()});}catch(e){}}
           setTimeout(syncSal,1000);setInterval(syncSal,60000);
           const oldSave=notifySave;notifySave=function(){oldSave();syncSal();};
-          function hlAyah(s,a){document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));let list=buildPages()[currentPage]||[],i=list.findIndex(x=>x.surahNum==s&&x.num==a),lines=document.querySelectorAll('.ayahLine');if(i>=0&&lines[i])lines[i].classList.add('yhl');}
-          async function fetchOne(a,folder){let url='https://everyayah.com/data/'+folder+'/'+pad3(a.surahNum)+pad3(a.num)+'.mp3';for(let t=0;t<3;t++){try{let c=new AbortController();setTimeout(()=>c.abort(),15000);let buf=await (await fetch(url,{cache:'force-cache',signal:c.signal})).arrayBuffer();let b=new Uint8Array(buf);if(b[0]==73&&b[1]==68&&b[2]==51){let size=10+((b[6]&127)<<21|(b[7]&127)<<14|(b[8]&127)<<7|(b[9]&127));buf=buf.slice(size);}if(buf.byteLength>1000)return new Blob([buf],{type:'audio/mpeg'});}catch(e){}}return null;}
-          async function fetchAyahs(list,folder,onP){let blobs=new Array(list.length),idx=0,done=0;async function w(){while(idx<list.length){let i=idx++;blobs[i]=await fetchOne(list[i],folder);done++;if(onP)onP(done,list.length);}}await Promise.all([w(),w(),w(),w(),w(),w()]);return blobs;}
-          let cTimes=[],cList=[];
+          function hlAyah(s,a){let pages=buildPages(),pi=pages.findIndex(pg=>pg.some(x=>x.surahNum==s&&x.num==a));if(pi>=0&&pi!=currentPage){currentPage=pi;try{renderPage();}catch(e){try{showPage();}catch(e2){try{drawPage();}catch(e3){}}}}document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));let list=pages[currentPage]||[],i=list.findIndex(x=>x.surahNum==s&&x.num==a),lines=document.querySelectorAll('.ayahLine');if(i>=0&&lines[i]){lines[i].classList.add('yhl');lines[i].scrollIntoView({block:'center',behavior:'smooth'});}}
+          async function fetchOne(a,folder){let url='https://everyayah.com/data/'+folder+'/'+pad3(a.surahNum)+pad3(a.num)+'.mp3';for(let t=0;t<3;t++){try{let c=new AbortController();setTimeout(()=>c.abort(),15000);let buf=await (await fetch(url,{cache:'force-cache',signal:c.signal})).arrayBuffer();if(buf.byteLength>1000)return buf;}catch(e){}}return null;}
+          async function fetchAyahs(list,folder,onP){let bufs=new Array(list.length),idx=0,done=0;async function w(){while(idx<list.length){let i=idx++;bufs[i]=await fetchOne(list[i],folder);done++;if(onP)onP(done,list.length);}}await Promise.all([w(),w(),w(),w(),w(),w()]);return bufs;}
+          let cTimes=[],cList=[],actx=null;
+          async function trimBuf(buf){
+            if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();
+            let ab=await actx.decodeAudioData(buf.slice(0));
+            let ch=ab.getChannelData(0),sr=ab.sampleRate;
+            if(ab.numberOfChannels>1){let c2=ab.getChannelData(1);ch=ch.map((v,i)=>(v+c2[i])/2);}
+            let first=0,last=ch.length-1;
+            while(first<ch.length&&Math.abs(ch[first])<0.015)first++;
+            while(last>first&&Math.abs(ch[last])<0.015)last--;
+            first=Math.max(0,first-Math.floor(sr*0.03));last=Math.min(ch.length-1,last+Math.floor(sr*0.05));
+            let seg=ch.slice(first,last+1),rate=22050,step=sr/rate,out=new Float32Array(Math.floor(seg.length/step));
+            for(let i=0;i<out.length;i++)out[i]=seg[Math.floor(i*step)];
+            return out;
+          }
+          function wavBlob(parts){
+            let rate=22050,total=parts.reduce((a,p)=>a+p.length,0),buf=new ArrayBuffer(44+total*2),v=new DataView(buf);
+            let ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+            ws(0,'RIFF');v.setUint32(4,36+total*2,true);ws(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+            v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,total*2,true);
+            let o=44;parts.forEach(p=>{for(let i=0;i<p.length;i++){let x=Math.max(-1,Math.min(1,p[i]));v.setInt16(o,x*32767,true);o+=2;}});
+            return new Blob([buf],{type:'audio/wav'});
+          }
           async function playConcat(list,label){
             msg('جاري تحميل '+label+'...');
-            let blobs=await fetchAyahs(list,sheikhFolder());
-            let pairs=list.map((a,i)=>[a,blobs[i]]).filter(x=>x[1]);
+            let folder=$('sheikh').value=='FULL_HADR'?'Yaser_Salamah_128kbps':sheikhFolder();
+            let bufs=await fetchAyahs(list,folder,(d,t)=>msg('جاري تحميل '+label+'... '+d+' من '+t));
+            let pairs=list.map((a,i)=>[a,bufs[i]]).filter(x=>x[1]);
             if(!pairs.length){msg('الصوت محتاج نت');return;}
-            cList=pairs.map(x=>x[0]);blobs=pairs.map(x=>x[1]);cTimes=[];let acc=0;
-            for(let i=0;i<blobs.length;i++){let dur=await new Promise(res=>{let a=new Audio(URL.createObjectURL(blobs[i]));a.onloadedmetadata=()=>res(a.duration||0);a.onerror=()=>res(0);setTimeout(()=>res(0),3000);});cTimes.push({from:acc,to:acc+dur});acc+=dur;}
+            cList=pairs.map(x=>x[0]);cTimes=[];let parts=[],acc=0;
+            for(let i=0;i<pairs.length;i++){msg('بيظبط الصوت... '+(i+1)+' من '+pairs.length);
+              try{let seg=await trimBuf(pairs[i][1]);parts.push(seg);cTimes.push({from:acc,to:acc+seg.length/22050});acc+=seg.length/22050;}catch(e){}}
+            if(!parts.length){msg('الصوت محتاج نت');return;}
             let au=$('ayahAudio');au.pause();playList=[];
-            au.src=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'}));
+            au.src=URL.createObjectURL(wavBlob(parts));
             au.defaultPlaybackRate=myRate;
             au.ontimeupdate=()=>{let i=cTimes.findIndex(x=>au.currentTime>=x.from&&au.currentTime<x.to);if(i>=0)hlAyah(cList[i].surahNum,cList[i].num);};
             au.onended=()=>document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));
@@ -69,7 +90,7 @@ jobs:
           }
           const oldPlayPage=playPage,oldPlaySurah=playSurah,oldPlayAyah=playAyah,oldPlayNext=playNext,oldDownload=downloadSurah;
           playPage=function(){if($('sheikh').value=='FULL_ISLAM')oldPlayPage();else playConcat((buildPages()[currentPage]||[]).slice(),'الصفحة');};
-          playSurah=function(){if($('sheikh').value=='FULL_ISLAM'){oldPlaySurah();return;}let s=currentSurah();playList=AYAHS.filter(a=>a.surahNum==s).sort((a,b)=>a.num-b.num);playIndex=0;msg('');playNext();};
+          playSurah=function(){if($('sheikh').value=='FULL_ISLAM'){oldPlaySurah();return;}let s=currentSurah();playConcat(AYAHS.filter(a=>a.surahNum==s).sort((a,b)=>a.num-b.num),'السورة');};
           playAyah=function(s,a){hlAyah(s,a);if($('sheikh').value=='FULL_ISLAM')oldPlayAyah(s,a);else playConcat([{surahNum:s,num:a}],'الآية');};
           playNext=function(){oldPlayNext();let a=playList[playIndex-1];if(a)hlAyah(a.surahNum,a.num);};
           downloadSurah=async function(){
@@ -77,9 +98,10 @@ jobs:
             let s=currentSurah(),list=AYAHS.filter(a=>a.surahNum==s).sort((a,b)=>a.num-b.num);
             let name=$('sheikh').options[$('sheikh').selectedIndex].text;
             msg('بيحمّل سورة '+surahNames[s-1]+'... ٠ من '+list.length);
-            let blobs=(await fetchAyahs(list,sheikhFolder(),(d,t)=>msg('بيحمّل سورة '+surahNames[s-1]+'... '+d+' من '+t))).filter(x=>x);
-            if(!blobs.length){msg('التحميل محتاج نت، جرّب تاني');return;}
-            let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'}));
+            let folder=$('sheikh').value=='FULL_HADR'?'Yaser_Salamah_128kbps':sheikhFolder();
+            let bufs=(await fetchAyahs(list,folder,(d,t)=>msg('بيحمّل سورة '+surahNames[s-1]+'... '+d+' من '+t))).filter(x=>x);
+            if(!bufs.length){msg('التحميل محتاج نت، جرّب تاني');return;}
+            let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(bufs,{type:'audio/mpeg'}));
             a.download='سورة '+surahNames[s-1]+' - '+name+'.mp3';a.click();
             msg('اتحمّلت، هتلاقيها في التحميلات');
           };
@@ -101,7 +123,7 @@ jobs:
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text()
           s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
           g=pathlib.Path('android/app/build.gradle');t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"','versionName "37.0"',t);t=re.sub(r'versionCode \d+','versionCode 37',t);g.write_text(t)
+          t=re.sub(r'versionName "[^"]*"','versionName "39.0"',t);t=re.sub(r'versionCode \d+','versionCode 39',t);g.write_text(t)
           PY
       - name: Native
         run: |
@@ -167,4 +189,4 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v37, path: android/app/build/outputs/apk/debug/app-debug.apk}
+        with: {name: amaly-apk-v39, path: android/app/build/outputs/apk/debug/app-debug.apk}
