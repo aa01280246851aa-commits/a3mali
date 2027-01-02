@@ -34,20 +34,15 @@ jobs:
               if old: break
           assert old,'old workflow not found'
           inj=old.split("inj='''",1)[1].split("'''",1)[0]
-          inj=re.sub(r'APP_VER=\d+','APP_VER=47',inj)
-          link='https://github.com/aa01280246851aa-commits/a3mali/releases/latest'
-          inj=inj.replace("location.origin+'/'","'"+link+"'")
+          inj=re.sub(r'APP_VER=\d+','APP_VER=49',inj)
           pathlib.Path('/tmp/inj.txt').write_text(inj,encoding='utf-8')
-          for name in ['SalawatReceiver','Plugins']:
-              code=re.split(name+r"\.java <<'JAVA'[^\n]*\n",old)[1]
-              code=re.split(r"\n\s*JAVA\b",code)[0]
-              code=textwrap.dedent(code)
-              if name=='Plugins':
-                  new='@CapacitorPlugin(name="ShareApp") class ShareAppPlugin extends Plugin{@PluginMethod public void share(PluginCall c){try{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,c.getString("text",""));getActivity().startActivity(Intent.createChooser(i,"شارك التطبيق"));c.resolve();}catch(Exception e){c.reject(e.getMessage());}}}'
-                  code=re.sub(r'^@CapacitorPlugin\(name="ShareApp"\).*$',new,code,flags=re.M)
-              pathlib.Path('/tmp/'+name+'.java').write_text(code,encoding='utf-8')
-              print(name,len(code))
-          print('got full code',len(inj))
+          code=re.split(r"Plugins\.java <<'JAVA'[^\n]*\n",old)[1]
+          code=textwrap.dedent(re.split(r"\n\s*JAVA\b",code)[0])
+          new='@CapacitorPlugin(name="ShareApp") class ShareAppPlugin extends Plugin{@PluginMethod public void share(PluginCall c){try{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,c.getString("text",""));getActivity().startActivity(Intent.createChooser(i,"شارك التطبيق"));c.resolve();}catch(Exception e){c.reject(e.getMessage());}}}'
+          code=re.sub(r'^@CapacitorPlugin\(name="ShareApp"\).*$',new,code,flags=re.M)
+          code+='\n@CapacitorPlugin(name="AmalyPrefs") class AmalyPrefsPlugin extends Plugin{@PluginMethod public void set(PluginCall c){getContext().getSharedPreferences("amaly",0).edit().putBoolean("salawat_on",c.getBoolean("on",false)).putInt("salawat_every",c.getInt("every",5)).apply();SalawatReceiver.schedule(getContext());c.resolve();}}\n'
+          pathlib.Path('/tmp/Plugins.java').write_text(code,encoding='utf-8')
+          print('got full code',len(inj),len(code))
           PY
       - run: |
           npm init -y
@@ -60,13 +55,15 @@ jobs:
           import pathlib,re
           p=pathlib.Path('www/index.html');s=p.read_text(encoding='utf-8')
           link='https://github.com/aa01280246851aa-commits/a3mali/releases/latest'
-          assert "location.origin+'/'" in s,'share line not found'
-          s=s.replace("text:'تطبيق أعمالي',url:location.origin+'/'","text:'تطبيق أعمالي، مصحف بالتفسير وأذكار وورد يومي، نزّله من هنا:',url:'"+link+"'")
           s=s.replace(".format(now)+' هـ'",".format(now)")
-          s=re.sub(r"if\(\$\('nSalawat'\)\.checked\)\{const m=.*?\}\n","",s)
+          sync="<script>setInterval(()=>{try{Capacitor.Plugins.AmalyPrefs.set({on:document.getElementById('nSalawat').checked,every:+document.getElementById('nSalawatEvery').value});}catch(e){}},20000);setTimeout(()=>{try{Capacitor.Plugins.AmalyPrefs.set({on:document.getElementById('nSalawat').checked,every:+document.getElementById('nSalawatEvery').value});}catch(e){}},3000);</script>"
+          s=s.replace('</body>',sync+'</body>',1)
           inj=pathlib.Path('/tmp/inj.txt').read_text(encoding='utf-8')
-          if 'playConcat' not in s:s=s.replace('</body>',inj+'</body>')
-          p.write_text(s,encoding='utf-8');print('patched share ok')
+          if 'playConcat' not in s:s=s.replace('</body>',inj+'</body>',1)
+          s=re.sub(r"(?:window\.)?location\.(?:origin|href|host)","'"+link+"'",s)
+          s=s.replace('document.URL',"'"+link+"'").replace('location.toString()',"'"+link+"'")
+          s=s.replace('https://localhost/',link).replace('https://localhost',link)
+          p.write_text(s,encoding='utf-8');print('patched')
           PY
       - run: |
           npx cap init "أعمالي" com.ahmed.amaly --web-dir=www
@@ -81,7 +78,7 @@ jobs:
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text();s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
-          g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "47.0"',t);t=re.sub(r'versionCode \d+','versionCode 47',t)
+          g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "49.0"',t);t=re.sub(r'versionCode \d+','versionCode 49',t)
           t+="\nandroid {\n compileSdk 35\n defaultConfig {\n  minSdk 23\n  targetSdk 35\n }\n signingConfigs {\n  fixed {\n   storeFile file('../keystore.jks')\n   storePassword 'amaly123'\n   keyAlias 'amaly'\n   keyPassword 'amaly123'\n  }\n }\n buildTypes {\n  debug {\n   signingConfig signingConfigs.fixed\n  }\n  release {\n   signingConfig signingConfigs.fixed\n  }\n }\n}\n"
           g.write_text(t)
           PY
@@ -89,7 +86,35 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           mkdir -p android/app/src/main/res/raw android/app/src/main/res/xml android/app/src/main/java/com/ahmed/amaly
-          cp /tmp/SalawatReceiver.java /tmp/Plugins.java android/app/src/main/java/com/ahmed/amaly/
+          cp /tmp/Plugins.java android/app/src/main/java/com/ahmed/amaly/
+          cat > android/app/src/main/java/com/ahmed/amaly/SalawatReceiver.java <<'JAVA'
+          package com.ahmed.amaly;
+          import android.app.*;import android.content.*;import android.media.*;import android.os.*;
+          public class SalawatReceiver extends BroadcastReceiver{
+           public static void schedule(Context c){
+            SharedPreferences p=c.getSharedPreferences("amaly",0);
+            AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
+            Intent i=new Intent(c,SalawatReceiver.class);
+            PendingIntent pi=PendingIntent.getBroadcast(c,77,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            if(!p.getBoolean("salawat_on",false)){am.cancel(pi);return;}
+            int every=Math.max(1,p.getInt("salawat_every",5));
+            long step=every*60000L,now=System.currentTimeMillis(),next=(now/step+1)*step;
+            try{if(Build.VERSION.SDK_INT>=31&&!am.canScheduleExactAlarms())am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);
+            else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);}catch(Exception e){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);}
+           }
+           public void onReceive(Context c,Intent intent){
+            if(Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())){schedule(c);return;}
+            schedule(c);
+            try{MediaPlayer mp=MediaPlayer.create(c,R.raw.salawat);
+             mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+             mp.setOnCompletionListener(m->m.release());mp.start();}catch(Exception e){}
+            try{NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
+             if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel("salawat2","الصلاة على النبي",NotificationManager.IMPORTANCE_HIGH));
+             Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,"salawat2"):new Notification.Builder(c);
+             nm.notify(77,b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("أعمالي").setContentText("اللهم صل وسلم على نبينا محمد").setAutoCancel(true).build());}catch(Exception e){}
+           }
+          }
+          JAVA
           curl -L -o /tmp/s.mp3 "https://www.hisnmuslim.com/audio/ar/98.mp3"
           ffmpeg -y -i /tmp/s.mp3 -t 4.6 -af "afade=t=out:st=4.3:d=0.3" android/app/src/main/res/raw/salawat.mp3
           ffmpeg -y -f lavfi -i "sine=frequency=1568:duration=0.35" -f lavfi -i "sine=frequency=2093:duration=0.35" -f lavfi -i "sine=frequency=1568:duration=0.35" -f lavfi -i "sine=frequency=2093:duration=0.6" -filter_complex "[0][1][2][3]concat=n=4:v=0:a=1,volume=0.9" android/app/src/main/res/raw/manbeh.mp3
@@ -104,7 +129,7 @@ jobs:
           main=glob.glob('android/app/src/main/java/**/MainActivity.java',recursive=True)[0];m=pathlib.Path(main);t=m.read_text()
           if 'SalawatReceiver' not in t:
            t=t.replace('import com.getcapacitor.BridgeActivity;','import com.getcapacitor.BridgeActivity;\nimport android.app.AlarmManager;import android.content.*;import android.net.Uri;import android.os.*;import android.provider.Settings;import android.view.WindowManager;')
-           code='registerPlugin(SalawatPlugin.class);registerPlugin(ShareAppPlugin.class);registerPlugin(UpdateAppPlugin.class);super.onCreate(savedInstanceState);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);SalawatReceiver.schedule(this);if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);try{AlarmManager am=(AlarmManager)getSystemService(Context.ALARM_SERVICE);if(Build.VERSION.SDK_INT>=31&&!am.canScheduleExactAlarms())startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){}try{PowerManager pm=(PowerManager)getSystemService(Context.POWER_SERVICE);if(!pm.isIgnoringBatteryOptimizations(getPackageName()))startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}catch(Exception e){}'
+           code='registerPlugin(SalawatPlugin.class);registerPlugin(ShareAppPlugin.class);registerPlugin(UpdateAppPlugin.class);registerPlugin(AmalyPrefsPlugin.class);super.onCreate(savedInstanceState);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);SalawatReceiver.schedule(this);if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);try{AlarmManager am=(AlarmManager)getSystemService(Context.ALARM_SERVICE);if(Build.VERSION.SDK_INT>=31&&!am.canScheduleExactAlarms())startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){}try{PowerManager pm=(PowerManager)getSystemService(Context.POWER_SERVICE);if(!pm.isIgnoringBatteryOptimizations(getPackageName()))startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}catch(Exception e){}'
            t=t.replace('super.onCreate(savedInstanceState);',code,1) if 'void onCreate' in t else t.replace('public class MainActivity extends BridgeActivity {','public class MainActivity extends BridgeActivity {\n@Override public void onCreate(Bundle savedInstanceState){'+code+'}',1)
            m.write_text(t)
           print('native ok')
@@ -112,9 +137,9 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v47, path: "android/app/build/outputs/apk/debug/app-debug.apk\nkeystore-base64.txt"}
+        with: {name: amaly-apk-v49, path: "android/app/build/outputs/apk/debug/app-debug.apk\nkeystore-base64.txt"}
       - name: Publish release
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk amaly.apk
-          gh release create v47 amaly.apk --title v47 --notes update || gh release upload v47 amaly.apk --clobber
+          gh release create v49 amaly.apk --title v49 --notes update || gh release upload v49 amaly.apk --clobber
