@@ -24,15 +24,20 @@ jobs:
       - name: Prepare www
         run: |
           mkdir -p www; cp index.html header.jpg icon.png quran-data.js www/; cp manifest.json www/||true
+          curl -L -o www/tafsir.json "https://api.alquran.cloud/v1/quran/ar.muyassar"
+          ls -lh www/tafsir.json
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('www/index.html');s=p.read_text(encoding='utf-8')
           s=s.replace(".format(now)+' هـ'",".format(now)")
           s=re.sub(r"if\(\$\('nSalawat'\)\.checked\)\{const m=.*?\}\n","",s)
           inj='''<style>.ayahLine.yhl .word,.ayahLine.yhl .ayahNum{background:#3d5a73!important;color:#fff!important;border-radius:4px}</style><script>
-          const APP_VER=41;
+          const APP_VER=42;
           setTimeout(async()=>{try{let r=await(await fetch('https://api.github.com/repos/aa01280246851aa-commits/a3mali/releases/latest')).json(),v=parseInt((r.tag_name||'').replace(/\\D/g,'')),a=(r.assets||[]).find(x=>x.name.endsWith('.apk'));if(v>APP_VER&&a&&confirm('فيه تحديث جديد، تنزله دلوقتي؟')){msg('بينزّل التحديث...');await Capacitor.Plugins.UpdateApp.install({url:a.browser_download_url});}}catch(e){}},3000);
           shareApp=async()=>{closeMenu();try{await Capacitor.Plugins.ShareApp.share({text:'تطبيق أعمالي، مصحف وأذكار وورد يومي'});}catch(e){alert('القايمة مفتحتش');}};
+          let tafData=null;
+          async function showTafsir(){try{closeMenu();}catch(e){}msg('بيفتح التفسير...');try{if(!tafData)tafData=(await(await fetch('tafsir.json')).json()).data;}catch(e){msg('ملف التفسير مش موجود');return;}msg('');let list=buildPages()[currentPage]||[],old=document.getElementById('tafBox');if(old)old.remove();let d=document.createElement('div');d.id='tafBox';d.style.cssText='position:fixed;inset:0;background:#fdf6e3;z-index:9999;overflow:auto;padding:16px;direction:rtl;font-size:19px;line-height:1.9;color:#222';d.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:22px">تفسير الصفحة '+(currentPage+1)+'</b><button onclick="document.getElementById(\\'tafBox\\').remove()" style="font-size:20px;padding:6px 18px">✕ إغلاق</button></div><hr>'+list.map(a=>'<div style="margin:14px 0"><b>'+surahNames[a.surahNum-1]+' - آية '+a.num+'</b><div style="color:#555">'+(a.text||'')+'</div><div>'+tafData.surahs[a.surahNum-1].ayahs[a.num-1].text+'</div></div>').join('<hr>');document.body.appendChild(d);}
+          let tafTry=setInterval(()=>{if(document.getElementById('tafBtn')){clearInterval(tafTry);return;}let el=[...document.querySelectorAll('button,div,a,li')].filter(x=>x.textContent.includes('الانتقال')&&x.textContent.length<50).sort((a,b)=>a.textContent.length-b.textContent.length)[0];if(!el)return;let b=document.createElement('button');b.id='tafBtn';b.textContent='📖 تفسير الصفحة';b.className=el.className;b.style.cssText='display:block;width:100%;text-align:right;font-size:inherit;padding:10px;background:none;border:none;cursor:pointer;color:inherit';b.onclick=showTafsir;el.parentNode.insertBefore(b,el.nextSibling);},800);
           document.querySelectorAll('select').forEach(x=>{if([...x.options].some(o=>o.text.includes('منبه قوي'))&&![...x.options].some(o=>o.value=='phone')){let o=document.createElement('option');o.value='phone';o.text='صوت إشعار التليفون';x.appendChild(o);}});
           let ss=localStorage.getItem('sheikh');if(ss&&[...$('sheikh').options].some(o=>o.value==ss))$('sheikh').value=ss;
           $('sheikh').onchange=()=>localStorage.setItem('sheikh',$('sheikh').value);
@@ -71,6 +76,7 @@ jobs:
           npx cap init "أعمالي" com.ahmed.amaly --web-dir=www
           npx cap add android
           cp keystore.jks android/keystore.jks
+          cat android/variables.gradle; grep -n compileSdk android/app/build.gradle
       - name: Icon and signing
         run: |
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
@@ -80,8 +86,8 @@ jobs:
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text();s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
-          g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "41.0"',t);t=re.sub(r'versionCode \d+','versionCode 41',t)
-          t+=chr(10)+"android{signingConfigs{fixed{storeFile file('../keystore.jks');storePassword 'amaly123';keyAlias 'amaly';keyPassword 'amaly123'}}buildTypes{debug{signingConfig signingConfigs.fixed}release{signingConfig signingConfigs.fixed}}}"
+          g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "42.0"',t);t=re.sub(r'versionCode \d+','versionCode 42',t)
+          t+=chr(10)+"android{compileSdk 35;defaultConfig{minSdk 23;targetSdk 35}signingConfigs{fixed{storeFile file('../keystore.jks');storePassword 'amaly123';keyAlias 'amaly';keyPassword 'amaly123'}}buildTypes{debug{signingConfig signingConfigs.fixed}release{signingConfig signingConfigs.fixed}}}"
           g.write_text(t)
           PY
       - name: Native
@@ -129,9 +135,9 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v41, path: "android/app/build/outputs/apk/debug/app-debug.apk\nkeystore-base64.txt"}
+        with: {name: amaly-apk-v42, path: "android/app/build/outputs/apk/debug/app-debug.apk\nkeystore-base64.txt"}
       - name: Publish release
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk amaly.apk
-          gh release create v41 amaly.apk --title v41 --notes update || gh release upload v41 amaly.apk --clobber
+          gh release create v42 amaly.apk --title v42 --notes update || gh release upload v42 amaly.apk --clobber
