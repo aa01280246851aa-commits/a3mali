@@ -29,7 +29,7 @@ jobs:
               for f in git('ls-tree','-r','--name-only',c).splitlines():
                   if '.github/workflows/' in f:
                       t=git('show',c+':'+f)
-                      if "SalawatReceiver.java <<'JAVA'" in t and "Plugins.java <<'JAVA'" in t and "inj='''" in t:
+                      if 'found in' not in t and 'package com.ahmed.amaly;' in t and "SalawatReceiver.java <<'JAVA'" in t and "Plugins.java <<'JAVA'" in t and "inj='''" in t:
                           old=t;print('found in',c[:7],f);break
               if old: break
           assert old,'old workflow not found'
@@ -39,7 +39,8 @@ jobs:
           inj=re.sub(r'^shareApp=.*$',share,inj,flags=re.M)
           pathlib.Path('/tmp/inj.txt').write_text(inj,encoding='utf-8')
           for name in ['SalawatReceiver','Plugins']:
-              code=old.split(name+".java <<'JAVA'\n",1)[1].split("\n          JAVA",1)[0]
+              code=re.split(name+r"\.java <<'JAVA'[^\n]*\n",old)[1]
+              code=re.split(r"\n\s*JAVA\b",code)[0]
               code=textwrap.dedent(code)
               if name=='Plugins':
                   new='@CapacitorPlugin(name="ShareApp") class ShareAppPlugin extends Plugin{@PluginMethod public void share(PluginCall c){try{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,c.getString("text",""));getActivity().startActivity(Intent.createChooser(i,"شارك التطبيق"));c.resolve();}catch(Exception e){c.reject(e.getMessage());}}}'
