@@ -34,9 +34,10 @@ jobs:
               if old: break
           assert old,'old workflow not found'
           inj=old.split("inj='''",1)[1].split("'''",1)[0]
-          inj=re.sub(r'APP_VER=\d+','APP_VER=43',inj)
-          share="shareApp=async()=>{try{closeMenu();}catch(e){}let txt='تطبيق أعمالي، مصحف بالتفسير وأذكار وورد يومي، نزّله من هنا: https://github.com/aa01280246851aa-commits/a3mali/releases/latest';try{await Capacitor.Plugins.ShareApp.share({text:txt});}catch(e){alert('القايمة مفتحتش: '+e.message);}};"
-          inj=re.sub(r'^shareApp=.*$',share,inj,flags=re.M)
+          inj=re.sub(r'APP_VER=\d+','APP_VER=44',inj)
+          link='https://github.com/aa01280246851aa-commits/a3mali/releases/latest'
+          inj=inj.replace('window.location.href',"'"+link+"'").replace('location.href',"'"+link+"'")
+          inj+="\nwindow.shareApp=async()=>{try{closeMenu()}catch(e){}try{await Capacitor.Plugins.ShareApp.share({text:'تطبيق أعمالي، مصحف بالتفسير وأذكار وورد يومي، نزّله من هنا: "+link+"'});}catch(e){alert('القايمة مفتحتش: '+e.message);}};\n"
           pathlib.Path('/tmp/inj.txt').write_text(inj,encoding='utf-8')
           for name in ['SalawatReceiver','Plugins']:
               code=re.split(name+r"\.java <<'JAVA'[^\n]*\n",old)[1]
@@ -78,7 +79,7 @@ jobs:
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text();s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
-          g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "43.0"',t);t=re.sub(r'versionCode \d+','versionCode 43',t)
+          g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "44.0"',t);t=re.sub(r'versionCode \d+','versionCode 44',t)
           t+="\nandroid {\n compileSdk 35\n defaultConfig {\n  minSdk 23\n  targetSdk 35\n }\n signingConfigs {\n  fixed {\n   storeFile file('../keystore.jks')\n   storePassword 'amaly123'\n   keyAlias 'amaly'\n   keyPassword 'amaly123'\n  }\n }\n buildTypes {\n  debug {\n   signingConfig signingConfigs.fixed\n  }\n  release {\n   signingConfig signingConfigs.fixed\n  }\n }\n}\n"
           g.write_text(t)
           PY
@@ -109,9 +110,9 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v43, path: "android/app/build/outputs/apk/debug/app-debug.apk\nkeystore-base64.txt"}
+        with: {name: amaly-apk-v44, path: "android/app/build/outputs/apk/debug/app-debug.apk\nkeystore-base64.txt"}
       - name: Publish release
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk amaly.apk
-          gh release create v43 amaly.apk --title v43 --notes update || gh release upload v43 amaly.apk --clobber
+          gh release create v44 amaly.apk --title v44 --notes update || gh release upload v44 amaly.apk --clobber
