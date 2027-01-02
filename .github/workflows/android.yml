@@ -76,7 +76,6 @@ jobs:
           npx cap init "أعمالي" com.ahmed.amaly --web-dir=www
           npx cap add android
           cp keystore.jks android/keystore.jks
-          cat android/variables.gradle; grep -n compileSdk android/app/build.gradle
       - name: Icon and signing
         run: |
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
@@ -87,8 +86,8 @@ jobs:
           import pathlib,re
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text();s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
           g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "42.0"',t);t=re.sub(r'versionCode \d+','versionCode 42',t)
-          t+=chr(10)+"android{compileSdk 35;defaultConfig{minSdk 23;targetSdk 35}signingConfigs{fixed{storeFile file('../keystore.jks');storePassword 'amaly123';keyAlias 'amaly';keyPassword 'amaly123'}}buildTypes{debug{signingConfig signingConfigs.fixed}release{signingConfig signingConfigs.fixed}}}"
-          g.write_text(t)
+          t+="\nandroid {\n compileSdk 35\n defaultConfig {\n  minSdk 23\n  targetSdk 35\n }\n signingConfigs {\n  fixed {\n   storeFile file('../keystore.jks')\n   storePassword 'amaly123'\n   keyAlias 'amaly'\n   keyPassword 'amaly123'\n  }\n }\n buildTypes {\n  debug {\n   signingConfig signingConfigs.fixed\n  }\n  release {\n   signingConfig signingConfigs.fixed\n  }\n }\n}\n"
+          g.write_text(t);print(t[-600:])
           PY
       - name: Native
         run: |
