@@ -81,7 +81,7 @@ jobs:
           import pathlib,re
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text();s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
           g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "41.0"',t);t=re.sub(r'versionCode \d+','versionCode 41',t)
-          t=t.replace('android {',"android {\n signingConfigs{fixed{storeFile file('../keystore.jks');storePassword 'amaly123';keyAlias 'amaly';keyPassword 'amaly123'}}\n buildTypes{debug{signingConfig signingConfigs.fixed}release{signingConfig signingConfigs.fixed}}\n",1)
+          t+=chr(10)+"android{signingConfigs{fixed{storeFile file('../keystore.jks');storePassword 'amaly123';keyAlias 'amaly';keyPassword 'amaly123'}}buildTypes{debug{signingConfig signingConfigs.fixed}release{signingConfig signingConfigs.fixed}}}"
           g.write_text(t)
           PY
       - name: Native
