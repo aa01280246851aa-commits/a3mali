@@ -31,6 +31,10 @@ jobs:
           document.querySelectorAll('select').forEach(sel=>{if([...sel.options].some(o=>o.text.includes('منبه قوي'))&&![...sel.options].some(o=>o.value=='phone')){let o=document.createElement('option');o.value='phone';o.text='صوت إشعار التليفون';sel.appendChild(o);}});
           let savedSheikh=localStorage.getItem('sheikh');if(savedSheikh&&[...$('sheikh').options].some(o=>o.value==savedSheikh))$('sheikh').value=savedSheikh;
           $('sheikh').addEventListener('change',()=>localStorage.setItem('sheikh',$('sheikh').value));
+          (function(){let btn=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('حفظ الإعدادات'));if(!btn||$('kahfOn'))return;
+          let d=document.createElement('div');d.style.cssText='display:flex;align-items:center;gap:8px;margin:10px 0;font-size:17px';
+          d.innerHTML='<input type="checkbox" id="kahfOn" style="width:22px;height:22px"><label for="kahfOn">تذكير قراءة سورة الكهف يوم الجمعة</label><input type="time" id="kahfTime" value="09:00" style="font-size:17px">';
+          btn.parentNode.insertBefore(d,btn);})();
           document.querySelectorAll('select,input[type=checkbox],input[type=time]').forEach(el=>{if(!el.id)return;let v=localStorage.getItem('set_'+el.id);if(v!==null){if(el.type=='checkbox')el.checked=v=='1';else el.value=v;}});
           document.querySelectorAll('select,input[type=checkbox],input[type=time]').forEach(el=>{if(!el.id)return;el.addEventListener('change',()=>localStorage.setItem('set_'+el.id,el.type=='checkbox'?(el.checked?'1':'0'):el.value));});
           function soundSel(fajr){let sels=[...document.querySelectorAll('select')].filter(x=>[...x.options].some(o=>o.text.includes('منبه قوي')));return fajr?sels[0]:sels[sels.length-1];}
@@ -38,13 +42,18 @@ jobs:
           if(window.Capacitor&&Capacitor.Plugins.LocalNotifications){let LN=Capacitor.Plugins.LocalNotifications,oldSched=LN.schedule.bind(LN);
           LN.schedule=async function(opts){try{let c1=chanFor(soundSel(true)),c2=chanFor(soundSel(false));await LN.createChannel(c1);await LN.createChannel(c2);
           (opts.notifications||[]).forEach(n=>{let t=(n.title||'')+(n.body||'');n.channelId=t.includes('فجر')?c1.id:c2.id;});}catch(e){}return oldSched(opts);};}
+          async function syncKahf(){if(!window.Capacitor||!Capacitor.Plugins.LocalNotifications||!$('kahfOn'))return;let LN=Capacitor.Plugins.LocalNotifications;
+          try{await LN.cancel({notifications:[{id:9001}]});}catch(e){}
+          if(!$('kahfOn').checked)return;
+          let t=($('kahfTime').value||'09:00').split(':'),h=parseInt(t[0]),m=parseInt(t[1]);
+          try{await LN.requestPermissions();await LN.schedule({notifications:[{id:9001,title:'سورة الكهف',body:'النهارده الجمعة، اقرأ سورة الكهف',schedule:{on:{weekday:6,hour:h,minute:m},allowWhileIdle:true}}]});}catch(e){}}
           let myRate=parseFloat(localStorage.getItem('rate'))||1;
           $('ayahAudio').addEventListener('ratechange',()=>{myRate=$('ayahAudio').playbackRate;localStorage.setItem('rate',myRate);$('ayahAudio').defaultPlaybackRate=myRate;});
           $('ayahAudio').addEventListener('play',()=>{$('ayahAudio').defaultPlaybackRate=myRate;if($('ayahAudio').playbackRate!=myRate)$('ayahAudio').playbackRate=myRate;});
           function salSound(){let sel=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('مشاري')));return sel?(sel.value+'|'+sel.options[sel.selectedIndex].text):'';}
           async function syncSal(){if(!window.Capacitor||!Capacitor.Plugins.Salawat)return;let m=$('nSalawat').checked?parseInt($('nSalawatEvery').value)||5:0;try{await Capacitor.Plugins.Salawat.setMinutes({minutes:m,sound:salSound()});}catch(e){}}
           setTimeout(syncSal,1000);setInterval(syncSal,60000);
-          const oldSave=notifySave;notifySave=function(){oldSave();syncSal();};
+          const oldSave=notifySave;notifySave=function(){oldSave();syncSal();syncKahf();};
           function hlAyah(s,a){let pages=buildPages(),pi=pages.findIndex(pg=>pg.some(x=>x.surahNum==s&&x.num==a));if(pi>=0&&pi!=currentPage){currentPage=pi;try{renderPage();}catch(e){try{showPage();}catch(e2){try{drawPage();}catch(e3){}}}}document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));let list=pages[currentPage]||[],i=list.findIndex(x=>x.surahNum==s&&x.num==a),lines=document.querySelectorAll('.ayahLine');if(i>=0&&lines[i]){lines[i].classList.add('yhl');lines[i].scrollIntoView({block:'center',behavior:'smooth'});}}
           async function fetchOne(a,folder){let url='https://everyayah.com/data/'+folder+'/'+pad3(a.surahNum)+pad3(a.num)+'.mp3';for(let t=0;t<3;t++){try{let c=new AbortController();setTimeout(()=>c.abort(),15000);let buf=await (await fetch(url,{cache:'force-cache',signal:c.signal})).arrayBuffer();if(buf.byteLength>1000)return buf;}catch(e){}}return null;}
           async function fetchAyahs(list,folder,onP){let bufs=new Array(list.length),idx=0,done=0;async function w(){while(idx<list.length){let i=idx++;bufs[i]=await fetchOne(list[i],folder);done++;if(onP)onP(done,list.length);}}await Promise.all([w(),w(),w(),w(),w(),w()]);return bufs;}
@@ -123,7 +132,7 @@ jobs:
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text()
           s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
           g=pathlib.Path('android/app/build.gradle');t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"','versionName "39.0"',t);t=re.sub(r'versionCode \d+','versionCode 39',t);g.write_text(t)
+          t=re.sub(r'versionName "[^"]*"','versionName "40.0"',t);t=re.sub(r'versionCode \d+','versionCode 40',t);g.write_text(t)
           PY
       - name: Native
         run: |
@@ -189,4 +198,4 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v39, path: android/app/build/outputs/apk/debug/app-debug.apk}
+        with: {name: amaly-apk-v40, path: android/app/build/outputs/apk/debug/app-debug.apk}
