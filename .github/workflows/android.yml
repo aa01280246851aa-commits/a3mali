@@ -31,19 +31,23 @@ jobs:
           inj='''<style>.ayahLine.yhl .word,.ayahLine.yhl .ayahNum{background:#3d5a73!important;color:#fff!important;border-radius:4px}</style>
           <script>
           shareApp=async function(){closeMenu();try{await Capacitor.Plugins.ShareApp.share({text:'تطبيق أعمالي، مصحف وأذكار وورد يومي'});}catch(e){alert('القايمة مفتحتش');}};
+          document.querySelectorAll('select').forEach(sel=>{if([...sel.options].some(o=>o.text.includes('منبه قوي'))&&![...sel.options].some(o=>o.value=='phone')){let o=document.createElement('option');o.value='phone';o.text='صوت إشعار التليفون';sel.appendChild(o);}});
           let savedSheikh=localStorage.getItem('sheikh');if(savedSheikh&&[...$('sheikh').options].some(o=>o.value==savedSheikh))$('sheikh').value=savedSheikh;
           $('sheikh').addEventListener('change',()=>localStorage.setItem('sheikh',$('sheikh').value));
           document.querySelectorAll('select,input[type=checkbox],input[type=time]').forEach(el=>{if(!el.id)return;let v=localStorage.getItem('set_'+el.id);if(v!==null){if(el.type=='checkbox')el.checked=v=='1';else el.value=v;}});
           document.querySelectorAll('select,input[type=checkbox],input[type=time]').forEach(el=>{if(!el.id)return;el.addEventListener('change',()=>localStorage.setItem('set_'+el.id,el.type=='checkbox'?(el.checked?'1':'0'):el.value));});
+          function soundSel(fajr){let sels=[...document.querySelectorAll('select')].filter(x=>[...x.options].some(o=>o.text.includes('منبه قوي')));return fajr?sels[0]:sels[sels.length-1];}
+          function chanFor(sel){if(!sel||sel.value=='phone')return{id:'phone_sound',name:'صوت إشعار التليفون',importance:5,visibility:1};return{id:'manbeh_sound',name:'منبه قوي',importance:5,visibility:1,sound:'manbeh.mp3'};}
+          if(window.Capacitor&&Capacitor.Plugins.LocalNotifications){let LN=Capacitor.Plugins.LocalNotifications,oldSched=LN.schedule.bind(LN);
+          LN.schedule=async function(opts){try{let c1=chanFor(soundSel(true)),c2=chanFor(soundSel(false));await LN.createChannel(c1);await LN.createChannel(c2);
+          (opts.notifications||[]).forEach(n=>{let t=(n.title||'')+(n.body||'');n.channelId=t.includes('فجر')?c1.id:c2.id;});}catch(e){}return oldSched(opts);};}
           let myRate=parseFloat(localStorage.getItem('rate'))||1;
           $('ayahAudio').addEventListener('ratechange',()=>{myRate=$('ayahAudio').playbackRate;localStorage.setItem('rate',myRate);$('ayahAudio').defaultPlaybackRate=myRate;});
           $('ayahAudio').addEventListener('play',()=>{$('ayahAudio').defaultPlaybackRate=myRate;if($('ayahAudio').playbackRate!=myRate)$('ayahAudio').playbackRate=myRate;});
           function salSound(){let sel=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.text.includes('مشاري')));return sel?(sel.value+'|'+sel.options[sel.selectedIndex].text):'';}
           async function syncSal(){if(!window.Capacitor||!Capacitor.Plugins.Salawat)return;let m=$('nSalawat').checked?parseInt($('nSalawatEvery').value)||5:0;try{await Capacitor.Plugins.Salawat.setMinutes({minutes:m,sound:salSound()});}catch(e){}}
           setTimeout(syncSal,1000);setInterval(syncSal,60000);
-          document.querySelectorAll('select,input[type=checkbox]').forEach(el=>el.addEventListener('change',()=>setTimeout(syncSal,400)));
           const oldSave=notifySave;notifySave=function(){oldSave();syncSal();};
-          document.querySelectorAll('input[type=time],input[type=checkbox],select').forEach(el=>el.addEventListener('change',()=>setTimeout(()=>{try{notifySave();}catch(e){}},300)));
           function hlAyah(s,a){document.querySelectorAll('.yhl').forEach(e=>e.classList.remove('yhl'));let list=buildPages()[currentPage]||[],i=list.findIndex(x=>x.surahNum==s&&x.num==a),lines=document.querySelectorAll('.ayahLine');if(i>=0&&lines[i])lines[i].classList.add('yhl');}
           async function fetchOne(a,folder){let url='https://everyayah.com/data/'+folder+'/'+pad3(a.surahNum)+pad3(a.num)+'.mp3';for(let t=0;t<3;t++){try{let c=new AbortController();setTimeout(()=>c.abort(),15000);let buf=await (await fetch(url,{cache:'force-cache',signal:c.signal})).arrayBuffer();let b=new Uint8Array(buf);if(b[0]==73&&b[1]==68&&b[2]==51){let size=10+((b[6]&127)<<21|(b[7]&127)<<14|(b[8]&127)<<7|(b[9]&127));buf=buf.slice(size);}if(buf.byteLength>1000)return new Blob([buf],{type:'audio/mpeg'});}catch(e){}}return null;}
           async function fetchAyahs(list,folder,onP){let blobs=new Array(list.length),idx=0,done=0;async function w(){while(idx<list.length){let i=idx++;blobs[i]=await fetchOne(list[i],folder);done++;if(onP)onP(done,list.length);}}await Promise.all([w(),w(),w(),w(),w(),w()]);return blobs;}
@@ -97,7 +101,7 @@ jobs:
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text()
           s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
           g=pathlib.Path('android/app/build.gradle');t=g.read_text()
-          t=re.sub(r'versionName "[^"]*"','versionName "36.0"',t);t=re.sub(r'versionCode \d+','versionCode 36',t);g.write_text(t)
+          t=re.sub(r'versionName "[^"]*"','versionName "37.0"',t);t=re.sub(r'versionCode \d+','versionCode 37',t);g.write_text(t)
           PY
       - name: Native
         run: |
@@ -105,6 +109,7 @@ jobs:
           mkdir -p android/app/src/main/res/raw android/app/src/main/res/xml android/app/src/main/java/com/ahmed/amaly
           curl -L -o /tmp/s.mp3 "https://www.hisnmuslim.com/audio/ar/98.mp3"
           ffmpeg -y -i /tmp/s.mp3 -t 4.6 -af "afade=t=out:st=4.3:d=0.3" android/app/src/main/res/raw/salawat.mp3
+          ffmpeg -y -f lavfi -i "sine=frequency=1568:duration=0.35" -f lavfi -i "sine=frequency=2093:duration=0.35" -f lavfi -i "sine=frequency=1568:duration=0.35" -f lavfi -i "sine=frequency=2093:duration=0.6" -filter_complex "[0][1][2][3]concat=n=4:v=0:a=1,volume=0.9" android/app/src/main/res/raw/manbeh.mp3
           cat > android/app/src/main/res/xml/file_paths.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <paths><cache-path name="c" path="."/></paths>
@@ -162,4 +167,4 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v36, path: android/app/build/outputs/apk/debug/app-debug.apk}
+        with: {name: amaly-apk-v37, path: android/app/build/outputs/apk/debug/app-debug.apk}
