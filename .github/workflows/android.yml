@@ -29,23 +29,23 @@ jobs:
               for f in git('ls-tree','-r','--name-only',c).splitlines():
                   if '.github/workflows/' in f:
                       t=git('show',c+':'+f)
-                      if 'APP_VER=42' in t and 'assembleDebug' in t:
-                          old=t;break
+                      if "SalawatReceiver.java <<'JAVA'" in t and "Plugins.java <<'JAVA'" in t and "inj='''" in t:
+                          old=t;print('found in',c[:7],f);break
               if old: break
           assert old,'old workflow not found'
-          inj=re.search(r"inj='''(.*?)'''",old,re.S).group(1)
-          inj=inj.replace('APP_VER=42','APP_VER=43')
+          inj=old.split("inj='''",1)[1].split("'''",1)[0]
+          inj=re.sub(r'APP_VER=\d+','APP_VER=43',inj)
           share="shareApp=async()=>{try{closeMenu();}catch(e){}let txt='تطبيق أعمالي، مصحف بالتفسير وأذكار وورد يومي، نزّله من هنا: https://github.com/aa01280246851aa-commits/a3mali/releases/latest';try{await Capacitor.Plugins.ShareApp.share({text:txt});}catch(e){alert('القايمة مفتحتش: '+e.message);}};"
           inj=re.sub(r'^shareApp=.*$',share,inj,flags=re.M)
           pathlib.Path('/tmp/inj.txt').write_text(inj,encoding='utf-8')
           for name in ['SalawatReceiver','Plugins']:
-              m=re.search(name+r"\.java <<'JAVA'\n(.*?)\n\s*JAVA",old,re.S)
-              assert m,name
-              code=textwrap.dedent(m.group(1))
+              code=old.split(name+".java <<'JAVA'\n",1)[1].split("\n          JAVA",1)[0]
+              code=textwrap.dedent(code)
               if name=='Plugins':
                   new='@CapacitorPlugin(name="ShareApp") class ShareAppPlugin extends Plugin{@PluginMethod public void share(PluginCall c){try{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,c.getString("text",""));getActivity().startActivity(Intent.createChooser(i,"شارك التطبيق"));c.resolve();}catch(Exception e){c.reject(e.getMessage());}}}'
                   code=re.sub(r'^@CapacitorPlugin\(name="ShareApp"\).*$',new,code,flags=re.M)
               pathlib.Path('/tmp/'+name+'.java').write_text(code,encoding='utf-8')
+              print(name,len(code))
           print('got full code',len(inj))
           PY
       - run: |
