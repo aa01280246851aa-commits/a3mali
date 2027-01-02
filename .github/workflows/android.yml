@@ -34,7 +34,9 @@ jobs:
               if old: break
           assert old,'old workflow not found'
           inj=old.split("inj='''",1)[1].split("'''",1)[0]
-          inj=re.sub(r'APP_VER=\d+','APP_VER=49',inj)
+          inj=re.sub(r'APP_VER=\d+','APP_VER=51',inj)
+          print('INJ START:',inj[:150].replace(chr(10),' '))
+          print('INJ END:',inj[-150:].replace(chr(10),' '))
           pathlib.Path('/tmp/inj.txt').write_text(inj,encoding='utf-8')
           code=re.split(r"Plugins\.java <<'JAVA'[^\n]*\n",old)[1]
           code=textwrap.dedent(re.split(r"\n\s*JAVA\b",code)[0])
@@ -51,14 +53,17 @@ jobs:
         run: |
           mkdir -p www; cp index.html header.jpg icon.png quran-data.js www/; cp manifest.json www/||true
           curl -L -o www/tafsir.json "https://api.alquran.cloud/v1/quran/ar.muyassar"
+          ls -lh www/tafsir.json
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('www/index.html');s=p.read_text(encoding='utf-8')
           link='https://github.com/aa01280246851aa-commits/a3mali/releases/latest'
           s=s.replace(".format(now)+' هـ'",".format(now)")
+          s=re.sub(r"if\(\$\('nSalawat'\)\.checked\)\{const m=.*?\}\n","",s)
           sync="<script>setInterval(()=>{try{Capacitor.Plugins.AmalyPrefs.set({on:document.getElementById('nSalawat').checked,every:+document.getElementById('nSalawatEvery').value});}catch(e){}},20000);setTimeout(()=>{try{Capacitor.Plugins.AmalyPrefs.set({on:document.getElementById('nSalawat').checked,every:+document.getElementById('nSalawatEvery').value});}catch(e){}},3000);</script>"
           s=s.replace('</body>',sync+'</body>',1)
-          inj=pathlib.Path('/tmp/inj.txt').read_text(encoding='utf-8')
+          inj=pathlib.Path('/tmp/inj.txt').read_text(encoding='utf-8').strip()
+          if not inj.startswith('<'):inj='<script>'+inj+'</script>'
           if 'playConcat' not in s:s=s.replace('</body>',inj+'</body>',1)
           s=re.sub(r"(?:window\.)?location\.(?:origin|href|host)","'"+link+"'",s)
           s=s.replace('document.URL',"'"+link+"'").replace('location.toString()',"'"+link+"'")
@@ -78,7 +83,7 @@ jobs:
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('android/app/src/main/AndroidManifest.xml');s=p.read_text();s=re.sub(r'android:(roundIcon|icon)="[^"]*"',r'android:\1="@drawable/app_icon"',s);p.write_text(s)
-          g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "49.0"',t);t=re.sub(r'versionCode \d+','versionCode 49',t)
+          g=pathlib.Path('android/app/build.gradle');t=g.read_text();t=re.sub(r'versionName "[^"]*"','versionName "51.0"',t);t=re.sub(r'versionCode \d+','versionCode 51',t)
           t+="\nandroid {\n compileSdk 35\n defaultConfig {\n  minSdk 23\n  targetSdk 35\n }\n signingConfigs {\n  fixed {\n   storeFile file('../keystore.jks')\n   storePassword 'amaly123'\n   keyAlias 'amaly'\n   keyPassword 'amaly123'\n  }\n }\n buildTypes {\n  debug {\n   signingConfig signingConfigs.fixed\n  }\n  release {\n   signingConfig signingConfigs.fixed\n  }\n }\n}\n"
           g.write_text(t)
           PY
@@ -99,19 +104,18 @@ jobs:
             if(!p.getBoolean("salawat_on",false)){am.cancel(pi);return;}
             int every=Math.max(1,p.getInt("salawat_every",5));
             long step=every*60000L,now=System.currentTimeMillis(),next=(now/step+1)*step;
-            try{if(Build.VERSION.SDK_INT>=31&&!am.canScheduleExactAlarms())am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);
-            else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);}catch(Exception e){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);}
+            try{am.setAlarmClock(new AlarmManager.AlarmClockInfo(next,pi),pi);}
+            catch(Exception e){try{am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);}catch(Exception e2){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);}}
            }
            public void onReceive(Context c,Intent intent){
             if(Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())){schedule(c);return;}
             schedule(c);
+            final PendingResult r=goAsync();
             try{MediaPlayer mp=MediaPlayer.create(c,R.raw.salawat);
              mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-             mp.setOnCompletionListener(m->m.release());mp.start();}catch(Exception e){}
-            try{NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
-             if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel("salawat2","الصلاة على النبي",NotificationManager.IMPORTANCE_HIGH));
-             Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,"salawat2"):new Notification.Builder(c);
-             nm.notify(77,b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("أعمالي").setContentText("اللهم صل وسلم على نبينا محمد").setAutoCancel(true).build());}catch(Exception e){}
+             mp.setOnCompletionListener(m->{m.release();r.finish();});
+             mp.setOnErrorListener((m,a,b)->{r.finish();return true;});
+             mp.start();}catch(Exception e){r.finish();}
            }
           }
           JAVA
@@ -137,9 +141,9 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: amaly-apk-v49, path: "android/app/build/outputs/apk/debug/app-debug.apk\nkeystore-base64.txt"}
+        with: {name: amaly-apk-v51, path: "android/app/build/outputs/apk/debug/app-debug.apk\nkeystore-base64.txt"}
       - name: Publish release
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk amaly.apk
-          gh release create v49 amaly.apk --title v49 --notes update || gh release upload v49 amaly.apk --clobber
+          gh release create v51 amaly.apk --title v51 --notes update || gh release upload v51 amaly.apk --clobber
